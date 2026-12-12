@@ -1,0 +1,38 @@
+# Known issues and limits
+
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ibm-certificate` · Base commit: `0457d23` · Date: 2026-12-11
+
+| Issue | Status | Detail / action |
+|---|---|---|
+| `ungradedLti` labs cannot be downloaded | External limitation | Coursera exposes no downloadable payload for LTI labs. The completeness report lists them as `ACCESS-RESTRICTED` with title, type and reason. |
+| `coach` items cannot be downloaded | External limitation | The pre-lab readiness item type is not handled by the downloader; it is reported as `UNSUPPORTED`. |
+| Quizzes need `--quiz` | By design | Without the flag the report lists `staffGraded`/`ungradedAssignment` as `UNSUPPORTED` with the instruction to use `--quiz`. |
+| CML wrapper tags are flattened | Accepted limitation | Unknown wrappers such as `<thead>` and `<var>` are dropped, while their text and cells are kept (verified: table `<th>` text is present). The wrapper element and its styling are not recreated. |
+| Old caches lack skipped items | Accepted limitation | `.cache/crawl.json` written by an older version has no `skippedItems`, so an offline `--verify-only` audit cannot name unsupported types. Use `--cookies`, or re-crawl, to get the full list. |
+| Reading narration has no native timings | Accepted limitation | Coursera exposes only `audioUrl` for readings, so SRT/ASS generation requires `--generate-audio-subtitles` and a working WhisperX install. Every transcript word is kept; a sentence that cannot be aligned is listed in `<basename>.subtitle-report.json` rather than given an invented timestamp. |
+| WhisperX on Python 3.14 | Environment limitation | `pip index versions whisperx` shows only 3.2.0 for Python 3.14, but 3.2.0 pins `ctranslate2==4.4.0`, which has no Python 3.14 wheel. WhisperX 3.3+ excludes Python 3.14. Use Python 3.10–3.13 for forced alignment; an isolated Python 3.12 venv with WhisperX 3.8.6 succeeded here. |
+| NLTK `punkt_tab` data | Resolved for verification | WhisperX sentence splitting requires `python -m nltk.downloader punkt_tab`; it was installed into the isolated venv data directory. |
+| SKYBOX headset playback not verified | Open | MP4 structure and external subtitle naming were verified with FFprobe; actual SKYBOX VR playback requires a headset test by Freeman. |
+| Presigned audio URLs expire | Mitigated | URLs are obtained during crawl and cached with the crawl result. If a saved cache is old enough for URLs to expire, remove `<outdir>/<slug>/.cache` and re-run. |
+| MP3 audio is stream-copied into the MP4 | Intentional trade-off | Copying the original MP3 keeps the narration bit-exact and makes the MP4 duration match the MP3 exactly. AAC is used only when FFmpeg cannot copy the source stream. The standalone MP3 is preserved. |
+| Signed URL refresh during download | Not implemented | Existing retry logic covers transient failures; expired URLs require a fresh crawl because no authenticated download-time refresh hook was added. |
+| Plex/Jellyfin/SKYBOX app playback and library scans not tested | Open | Exports were validated with FFprobe and extracted subtitle cues. Actual server scans, metadata agents, and headset playback require the applications. |
+| MKVToolNix is not installed here | Environment limitation | FFmpeg was used for real MKV muxing. The `mkvmerge` command is covered by unit tests but not executed in this environment. |
+| Generated narration subtitles have no language code | Accepted limitation | Reading text carries no language metadata; embedded tracks use `und` rather than guessing. Source subtitles such as `name.en.srt` map to `eng`. |
+| Cross-page HTML links are not exported | Accepted limitation | The exporter preserves direct media/CSS/JS dependencies of each HTML file; links to other HTML pages are logged and left out rather than copied with broken dependencies. |
+| Pre-existing assets are not fingerprinted | Accepted limitation | Media uses source fingerprints and the manifest. An asset that already exists is kept unless `--media-replace` is given; it is not reported as a conflict. |
+| Specialization directories use prefix matching | Accepted limitation | A specialization export expands child course directories by numeric prefix or slug fragment. Unusual layouts fall back to treating the specialization root as one course. |
+| Coursera exposes no per-item description | External limitation | `onDemandCourseMaterialsItems.v2` returns `name`, `slug`, `timeCommitment` and `contentSummary` but no description. Episode `plot` is therefore empty; course and module plots are real. |
+| Course artwork is usually only 200x50 | External limitation | `brandingImage` is a 200x50 JPEG. The 1200x1200 `promoPhoto` is used instead; if it is missing, no poster is written rather than stretching the small image. |
+| Square artwork used as Jellyfin backdrop | Accepted trade-off | Coursera usually publishes no landscape course image. A 1200x1200 `promoPhoto` is used for `fanart.jpg`; Jellyfin scales it. |
+| Course-mode season posters are absent | Accepted limitation | Coursera has no per-module artwork. Reusing the course poster for every season would be misleading, so `artwork.missing` reports the gap. |
+| Old crawl caches lack NFO fields | Accepted limitation | Caches written before this change have no `description`, `partner`, `promoPhoto` or module description. Re-crawl to enrich; missing fields are omitted, not guessed. |
+| `validate_library` needs `require_media=False` for metadata-only libraries | By design | Metadata-only exports intentionally have episode NFOs without media. The default still treats unmatched NFOs as orphans for real media libraries. |
+| Jellyfin server scan/playback not tested | Open | NFO structure, numbering, pairing and image dimensions were validated locally; an actual Jellyfin scan requires a server and was not run here. |
+| Certificate logo is square | Accepted limitation | The certificate API exposes only a 600x600 PNG logo; it is used as the show poster and is large enough to meet the poster rule. |
+| Some course `promoPhoto` files are WebP | Resolved | Three courses in this certificate publish 1024x1024 WebP. `artwork.image_size()` now reads VP8X/VP8/VP8L headers, so those season posters are written instead of skipped. |
+| Spec archives have no child crawl cache | Resolved | A `--spec` download keeps one crawl cache at the certificate root. `--verify-only --spec` previously reported `items=0` for every child course; the audit now maps the spec cache to the numbered child directories. |
+| Certificate manifest recorded `profile: null` | Resolved | `export_certificate_library()` now writes the profile. The live `C:\Coursera\Jellyfin\IBM RAG and Agentic AI\media-library.json` was corrected in place; existing manifests from earlier runs would need a re-export or manual correction. |
+| Quizzes were not downloaded for the certificate | By design | `--quiz` was not used, so accessible quizzes are `UNSUPPORTED` ("use --quiz") and locked ones are `ACCESS-RESTRICTED`. 42 + 156 of 418 items are in those categories. |
+| Episode duration can exceed source video end | Accepted limitation | One subtitle cue (`S06E07`) ends 0.761 s past the video/audio packets; the file is otherwise packet-identical to the source and within the `max(1 s, 0.5%)` tolerance. |
+| VLC playback was not used for verification | Environment limitation | VLC is not installed; FFmpeg/FFprobe 9.0.2 and XML parsing were used for all 110 outputs. |
