@@ -77,6 +77,8 @@ More screenshots: [library](docs/screenshots/library.png) ·
 [withheld item](docs/screenshots/ibm-ai-workflow-withheld.png) —
 all captured from the running app, not mockups.
 
+🎬 **See it in action:** [watch the demo on TikTok](https://www.tiktok.com/@user5744491998720/video/7611078477973884191)
+
 ## Quick start — three commands from download to binge-learning
 
 > **Prerequisites:** Python 3.10+, [Node.js](https://nodejs.org) 18+ (one-time UI build) and
