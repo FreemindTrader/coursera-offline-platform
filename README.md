@@ -156,8 +156,8 @@ lives at `C:\Coursera\Start-OfflineCoursera.ps1`. Options: `-Port 8010`, `-NoBro
 ## Install
 
 ```bash
-git clone https://github.com/FreemindTrader/dl_coursera.git
-cd dl_coursera
+git clone https://github.com/FreemindTrader/coursera-offline-platform.git
+cd coursera-offline-platform
 python -m venv .venv
 
 # Windows
@@ -576,7 +576,7 @@ Not verified:
 6. If math symbols or images do not render in downloaded HTML, the browser may be opening the
    file through a Flatpak sandbox path such as `file:///run/user/1000/doc/...`. Open it with a
    non-Flatpak browser, or drag the directory containing `resource/` into the browser window.
-7. Open an issue at [FreemindTrader/dl_coursera/issues](https://github.com/FreemindTrader/dl_coursera/issues)
+7. Open an issue at [FreemindTrader/coursera-offline-platform/issues](https://github.com/FreemindTrader/coursera-offline-platform/issues)
    with the command you ran and `<output-directory>/<slug>/.cache/main.log` when it exists.
 
 ## Development
