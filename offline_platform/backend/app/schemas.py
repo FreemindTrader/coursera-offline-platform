@@ -80,6 +80,23 @@ class CourseDetailOut(CourseSummaryOut):
     modules: list[ModuleOut] = Field(default_factory=list)
 
 
+class ProgramOut(BaseModel):
+    collection_slug: str
+    title: str
+    course_count: int = 0
+    artwork_url: str | None = None
+    lesson_count: int = 0
+    completed_count: int = 0
+    progress_percent: float = 0.0
+    last_accessed: dt.datetime | None = None
+    courses: list[CourseSummaryOut] = Field(default_factory=list)
+
+
+class ProgramListOut(BaseModel):
+    programs: list[ProgramOut]
+    total: int
+
+
 class CourseListOut(BaseModel):
     courses: list[CourseSummaryOut]
     total: int
@@ -181,3 +198,45 @@ class SettingsUpdate(BaseModel):
     download_quizzes: str | None = None
     download_reading_audio: str | None = None
     playback_speed: str | None = None
+
+
+class CourseraSessionOut(BaseModel):
+    cookies_path: str
+    cookies_exists: bool
+    authenticated: bool = False
+    user_id: str | None = None
+    error: str | None = None
+
+
+class CourseraCookiesIn(BaseModel):
+    content: str = Field(min_length=1)
+
+
+class CourseraCourseOut(BaseModel):
+    id: str
+    slug: str
+    title: str
+    description: str = ''
+    photo_url: str | None = None
+    partner_name: str | None = None
+    in_library: bool = False
+
+
+class CourseraEnrolledOut(BaseModel):
+    authenticated: bool
+    error: str | None = None
+    courses: list[CourseraCourseOut] = Field(default_factory=list)
+
+
+class CourseraInspectIn(BaseModel):
+    slug: str
+
+
+class CourseraInspectOut(BaseModel):
+    type: Literal['course', 'specialization', 'unknown']
+    slug: str
+    title: str | None = None
+    description: str | None = None
+    photo_url: str | None = None
+    partner_name: str | None = None
+    courses: list[CourseraCourseOut] = Field(default_factory=list)
