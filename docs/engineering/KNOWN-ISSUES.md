@@ -36,3 +36,35 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 | Quizzes were not downloaded for the certificate | By design | `--quiz` was not used, so accessible quizzes are `UNSUPPORTED` ("use --quiz") and locked ones are `ACCESS-RESTRICTED`. 42 + 156 of 418 items are in those categories. |
 | Episode duration can exceed source video end | Accepted limitation | One subtitle cue (`S06E07`) ends 0.761 s past the video/audio packets; the file is otherwise packet-identical to the source and within the `max(1 s, 0.5%)` tolerance. |
 | VLC playback was not used for verification | Environment limitation | VLC is not installed; FFmpeg/FFprobe 9.0.2 and XML parsing were used for all 110 outputs. |
+
+## 2026-12-13 — google-data-analytics download run
+
+| Issue | Status | Evidence / resolution |
+| --- | --- | --- |
+| Download hung indefinitely on a Coursera API request | Resolved | Job 1 stalled at 20/96 crawl for >5 min with one ESTABLISHED socket and no CPU/log activity. `dl_coursera_run.py` now sets `socket.setdefaulttimeout(60)` so requests without an explicit timeout fail instead of hanging. Job 2 restarted and crawled normally. |
+| Progress showed 90% within seconds | Resolved | `services/downloads.py` advanced progress `+1` per log line. It now parses tqdm's `[ NN%]` and maps it into 10..90, monotonically. Unit test added in `tests/test_downloads.py` (14 tests OK). |
+| Some lessons produce filenames like `01@.mp4` / `01@.srt` | Open — upstream data | Coursera's item title is empty for certain items; files contain real data (e.g. 8 KB SRT). Needs name fallback in the downloader and/or importer before the UI can label those lessons well. |
+| Platform download options omit downloader features | Open — feature gap | `DownloadOptions` exposes only quizzes, reading_audio, subtitles. The CLI also supports `--verify-download`, `--generate-audio-mp4`, `--export-media-library`, `--fetch-certificate`; to get "everything" in one click these need UI/API options. |
+| Job 2 crashed at 99% with `AttributeError: 'str' object has no attribute 'kwargs'` | Resolved in `8b784ab` | `DownloaderBuiltin.download()` returns task kwargs dicts, but `_report_download_failures()` expected `(task, traceback)` tuples. It now accepts both shapes. |
+| 13 asset downloads failed with `OSError: [Errno 22] Invalid argument` | Resolved in `8b784ab` | Leaf names were 457–461 chars; Windows allows 255 per component. `safe_component()` now shortens long names with a stable hash, `.filename-map.json` records old -> new, and completed non-empty files are skipped on re-runs. |
+| Stored HTML referenced an older signed asset basename | Resolved in `8b784ab` | Coursera's HTML used a different basename from the crawl asset list although both shared expiry/HMAC. `_rewrite_asset_references()` now matches that suffix and repoints refs to the shortened saved file; 13 archive HTML files were repaired in place. |
+| Two BigQuery review supplements reported `PARTIAL` despite present assets | Resolved in `8b784ab` | The auditor checked only original long names and ignored `.filename-map.json`. `_has_asset()` now resolves mapped names, including percent-encoded variants. Final live audit: 0 `PARTIAL`, 0 `MISSING` over 9 course reports. |
+
+## 2026-12-13 — Coursera DL GUI evaluation findings
+
+| Issue | Status | Evidence / action |
+| --- | --- | --- |
+| Reusing upstream GPLv3 source in our MIT project | Open — legal review required | `courseradl/coursera-dl-gui` commit `6392631` is GPL-3.0 (`external/coursera-dl-gui/LICENSE:1-6`); our `LICENSE.txt:1-12` is MIT. A sidecar boundary alone does not settle combined-work obligations. Adopt ideas only until owner/legal review, or relicense/distribute deliberately. |
+| Upstream README overstates media support | Open — evaluation finding | PDF slides, VTT and multilingual subtitles are `DOCUMENTED-ONLY` (`external/coursera-dl-gui/README.md:61-63`); source implements English SRT only (`src-tauri/src/downloader.rs:416-432`) and raw supplement HTML (`437-465`). |
+| Upstream cannot reconstruct an offline learner from its archive | Open — architectural finding | Hierarchy is flattened into folder paths (`src-tauri/src/downloader.rs:285-353`, `399-449`); no player, progress DB or persisted item semantics. See `docs/engineering/coursera-offline-recommendation.md`. |
+| Native desktop packaging remains absent from our platform | Open — product decision | Our launcher binds loopback and Docker deployment is blocked on NAS credentials; Tauri packaging is optional future work, not required for the offline learner. |
+
+## 2026-12-15 — Wrong subtitles on second and later lesson videos (resolved)
+
+| Issue | Status | Evidence / resolution |
+| --- | --- | --- |
+| Web player showed lesson-1 subtitles after navigating to lesson 2+ | Resolved | `LearnPage.tsx` had no `key` on `<LessonView>` and `VideoLesson` never called `load()`; React reused the `<video>`/`<track>` DOM nodes on SPA navigation and browsers do not re-run media/text-track selection when only `src` attributes change. Fixed with `key={activeLesson.id}`. |
+| Android player could feed a raw `.srt` row to ExoPlayer as VTT | Resolved | `PlayerScreen.kt` used `firstOrNull` subtitle + hardcoded `TEXT_VTT`. Now prefers the server-converted VTT companion (negative synthetic resourceId / `.vtt` file) and declares `APPLICATION_SUBRIP` for `.srt` files. |
+| Android download resume always restarted from byte 0 | Resolved | `FileDownloader.kt` expected `Content-Range: bytes=N-` but Starlette emits `bytes N-M/total`. Resume now parses the start offset from both forms. |
+| Backend subtitle endpoint suspected | Ruled out | Live NAS responses for lessons 1369/1371/1373/1374/1331 are distinct and topically correct; archive video<->SRT durations match per lesson. |
+| On-device acceptance of Android playback | Still open | Requires a phone or emulator (airplane-mode playback, progress round-trip). |
