@@ -17,6 +17,13 @@ engine = create_engine(
     config.DATABASE_URL,
     connect_args={'check_same_thread': False, 'timeout': 20},
     future=True,
+    # Headroom for bursts of parallel API traffic (e.g. the Android app's
+    # full-speed LAN sync). Long-lived sessions are never held while large
+    # files stream — the media file endpoint closes its session first —
+    # so a modest pool with generous overflow absorbs spikes cleanly.
+    pool_size=10,
+    max_overflow=20,
+    pool_timeout=10,
 )
 
 

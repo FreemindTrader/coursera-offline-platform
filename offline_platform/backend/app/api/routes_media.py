@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from sqlalchemy.orm import Session
 
-from ..database import get_db
+from ..database import SessionLocal, get_db
 from ..models import Course, Lesson, Module, Resource
 from ..security import UnsafePath, resolve_relative, resolve_within
 from ..services.reading import extract_text, sanitize_html
@@ -79,18 +79,32 @@ def artwork(course_id: int, db: Session = Depends(get_db)):
 
 
 @router.get('/api/library/resources/{resource_id}/file')
-def resource_file(resource_id: int, db: Session = Depends(get_db)):
-    resource, _lesson, course = _resource_context(db, resource_id)
-    path = Path(resource.path)
-    if not path.is_file():
-        raise HTTPException(status_code=404, detail='Resource file is missing')
-    try:
-        path = resolve_within(Path(course.local_dir), path)
-    except UnsafePath:
-        raise HTTPException(status_code=403, detail='Resource path is outside the course')
-    media_type = resource.mime or mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
+def resource_file(resource_id: int):
+    """Serve a course resource file (video, audio, …).
+
+    This endpoint streams files of hundreds of megabytes, and the Android app
+    hits it with many parallel requests during a LAN full-speed sync. A
+    FastAPI dependency with ``yield`` is only closed *after* the response has
+    finished streaming, so a request-scoped session here would pin one pooled
+    connection per in-flight transfer and exhaust QueuePool (5 + 10 overflow)
+    — downloads then fail with ``QueuePool limit reached`` after 30 s.
+
+    Instead, open a short-lived session, resolve and validate the path, and
+    close it before the FileResponse starts streaming.
+    """
+    with SessionLocal() as db:
+        resource, _lesson, course = _resource_context(db, resource_id)
+        path = Path(resource.path)
+        kind = resource.kind
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail='Resource file is missing')
+        try:
+            path = resolve_within(Path(course.local_dir), path)
+        except UnsafePath:
+            raise HTTPException(status_code=403, detail='Resource path is outside the course')
+        media_type = resource.mime or mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
     headers = {'Cache-Control': 'private, max-age=0, must-revalidate'}
-    if resource.kind in {'video', 'audio'}:
+    if kind in {'video', 'audio'}:
         return FileResponse(path, media_type=media_type, headers=headers)
     return FileResponse(path, media_type=media_type, filename=path.name, headers=headers)
 
