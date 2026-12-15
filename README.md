@@ -69,6 +69,8 @@ You paid for the course. Coursera keeps it behind a login, a connection and a br
 
 ## See it in action
 
+![My Courses dashboard — real covers, specializations, live progress](docs/screenshots/unified-dashboard.png)
+
 | Course overview | Coursera-style lesson groups |
 |---|---|
 | ![Course overview](docs/screenshots/course-overview.png) | ![Outline](docs/screenshots/ibm-ai-workflow-outline.png) |
@@ -77,13 +79,26 @@ You paid for the course. Coursera keeps it behind a login, a connection and a br
 |---|---|
 | ![Video](docs/screenshots/lesson-video.png) | ![Reading](docs/screenshots/ibm-ai-workflow-reading.png) |
 
-More screenshots: [library](docs/screenshots/library.png) ·
-[downloads](docs/screenshots/downloads.png) ·
+More screenshots: [downloads](docs/screenshots/downloads.png) ·
 [quiz](docs/screenshots/ibm-ai-workflow-quiz.png) ·
 [withheld item](docs/screenshots/ibm-ai-workflow-withheld.png) —
 all captured from the running app, not mockups.
 
-## Quick start — three commands from download to binge-learning
+### The Android app, on a real phone
+
+| My Courses with progress | Specialization detail |
+|---|---|
+| ![Android My Courses](docs/screenshots/android-courses.png) | ![Android specialization](docs/screenshots/android-specialization.png) |
+
+| Offline playback with subtitles | Downloads manager |
+|---|---|
+| ![Android player](docs/screenshots/android-player.png) | ![Android downloads](docs/screenshots/android-downloads.png) |
+
+More phone screenshots: [home](docs/screenshots/android-home.png) ·
+[lesson list](docs/screenshots/android-course.png) ·
+[settings with device pairing](docs/screenshots/android-settings.png).
+
+## Quick start — from install to binge-learning
 
 > **Prerequisites:** Python 3.10+, [Node.js](https://nodejs.org) 18+ (one-time UI build) and
 > Git. Windows is the happy path; macOS/Linux users see
@@ -96,40 +111,48 @@ cd coursera-offline-platform
 pip install -e .
 pip install -r offline_platform/backend/requirements.txt
 
-# 2. Download a course you are enrolled in (cookies expire in ~2 weeks)
-dl_coursera --cookies cookies.txt --outdir C:/Coursera/Archive \
-  --quiz --download-reading-audio my-course-slug
-
-# 3. Launch your private learning platform
+# 2. Launch your private learning platform
 powershell -ExecutionPolicy Bypass -File offline_platform\Start-OfflineCoursera.ps1
 ```
 
 The launcher builds the web UI the first time, starts the backend on
-`http://127.0.0.1:8000` and opens your browser. Click **Scan local Coursera library** and
-your archive becomes a course library.
+`http://127.0.0.1:8000` and opens your browser. Then:
+
+1. Click **Connect Coursera** — the platform opens a Coursera sign-in window. Sign in
+   normally (MFA included). The platform detects the session automatically and **caches
+   the login for you** — no cookie files, no browser extensions, no manual exports.
+2. Download any course or specialization you are enrolled in from the web UI, or click
+   **Scan local Coursera library** if you already have a `dl_coursera` archive.
+3. Learn: browse, play, resume — on your computer or in the Android app.
 
 > Want it available to every device in your home, including the Android app? Skip the
 > local launcher and deploy the **Docker installation** on an always-on machine — see
 > [Docker installation](#docker-installation--the-always-on-server-as-implemented).
 
-### Getting the cookies
+### Connecting your Coursera account
 
-Sign in to [Coursera](https://www.coursera.org/), then use the **Cookie-Editor** browser
-extension to export cookies to a file. The cookies are only read locally; no password is
-stored or sent anywhere.
+You never handle cookies yourself. The platform's **Connect Coursera** flow opens a
+real Coursera login page, watches for your session to establish (the same detection the
+upstream tools use), then stores the session where the downloader can use it. Cookie
+values are never displayed, logged or exposed through any API, and your password never
+touches this platform — you sign in on Coursera's own page.
 
-![Cookie export](doc/cookies.png)
+The cached session lasts about two weeks; when downloads start failing, click
+**Connect Coursera** again — the same two clicks, no extensions, no exports.
 
-Open the course or specialization page and copy the slug from the address bar. **Enroll
-first** — otherwise paid material is reported `ACCESS-RESTRICTED` instead of downloaded.
-
-![Enroll](doc/enroll.png)
+**Enroll first** — otherwise paid material is reported `ACCESS-RESTRICTED` instead of
+downloaded.
 
 <details>
 <summary><b>Downloading a whole specialization (like IBM AI Enterprise Workflow)</b></summary>
 
+The web UI downloads specializations directly — pick a specialization and start the
+download. If you prefer the command line, point the bundled engine at the same session
+file the platform cached during **Connect Coursera** (in the platform data directory) —
+or export cookies yourself if that is how you like to work:
+
 ```bash
-dl_coursera --spec --cookies cookies.txt --outdir C:/Coursera/Archive \
+dl_coursera --spec --cookies <platform-data>/CourseraCookies.txt --outdir C:/Coursera/Archive \
   --quiz --download-reading-audio --verify-download ibm-ai-workflow
 ```
 
@@ -170,7 +193,7 @@ Full CLI reference and media-export options: [DEVELOPMENT.md](DEVELOPMENT.md),
 ## How it works
 
 ```
-Coursera ──(cookies)──► dl_coursera downloader ──► C:/Coursera/Archive
+Coursera ──(one-time login in the app)──► dl_coursera downloader ──► C:/Coursera/Archive
                                                      │  real files: MP4 · SRT · HTML · MP3
                                                      ▼
                               ┌──────────────────────────────┐
@@ -225,12 +248,16 @@ git clone https://github.com/FreemindTrader/coursera-offline-platform.git .
 | `…/coursera-offline/library` | `/data/library` | Course archive (`Archive/`), Jellyfin export |
 | `…/coursera-offline/appdata` | `/data/app` | SQLite DB (`platform.db`), settings, logs, `CourseraCookies.txt` |
 
-### 2. Copy in your library and cookies
+### 2. Copy in your course library
 
-Copy every course/specialization folder of your library root into the `library` share,
-and your Coursera cookies into `appdata/CourseraCookies.txt` (the downloader needs them
-to fetch new courses). Do **not** copy a workstation `platform.db` into `appdata` — a
-fresh container database imports the library automatically on first scan.
+Copy every course/specialization folder of your library root into the `library` share.
+Do **not** copy a workstation `platform.db` into `appdata` — a fresh container database
+imports the library automatically on first scan.
+
+No cookies to copy: once the container is up, open the web UI and click **Connect
+Coursera** — sign in on Coursera's own page and the platform caches the session into
+`appdata/CourseraCookies.txt` for the downloader (the file the compose file already
+points at). Re-connect whenever the session expires (~two weeks).
 
 ### 3. Start the container
 
@@ -354,9 +381,10 @@ You need access to whatever you download. Enroll first, otherwise paid material 
 </details>
 
 <details>
-<summary><b>How long do cookies last?</b></summary>
-About two weeks. Re-export with Cookie-Editor when downloads start failing — no password
-involved, just your logged-in browser session.
+<summary><b>How long does the Coursera login last?</b></summary>
+About two weeks. When downloads start failing, click <b>Connect Coursera</b> in the web UI
+and sign in again — the platform caches the new session automatically. No browser
+extensions, no cookie exports, no password stored.
 </details>
 
 <details>
@@ -384,7 +412,8 @@ move, back up or delete.
 
 <details>
 <summary><b>Something doesn't download?</b></summary>
-Check the network, confirm enrollment, export fresh cookies, and delete
+Check the network, confirm enrollment, click **Connect Coursera** again to refresh the
+cached session, and delete
 <code>&lt;archive&gt;/&lt;slug&gt;/.cache</code> to force a re-crawl. If it still fails, open
 an issue with the command you ran and <code>&lt;slug&gt;/.cache/main.log</code> if it exists.
 </details>
