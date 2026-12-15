@@ -864,3 +864,249 @@ State: `BLOCKED` — one admin action outstanding.
   -avd coursera_test -no-window -gpu swiftshader_indirect -no-snapshot -no-audio
   -no-boot-anim -memory 3072 -cores 4`
   then `adb install` app-debug.apk and drive the UI via adb screencap.
+
+## 2026-12-15 — Emulator unblocked; SyncWorker FGS crash fixed (owner-reported sync bug)
+
+State: `INTEGRATION VERIFIED` on the emulator. Commit `da35bff`
+(branch `feature/coursera-dl-gui-downloader`), local only, not pushed.
+
+### Emulator unblocked
+
+- `HypervisorPlatform` was enabled with DISM in an elevated session and the
+  workstation rebooted. `emulator-check accel` → exit 0, `WHPX(10.0.26100) is
+  installed and usable`. AVD `coursera_test` boots to Android 14 and reaches the
+  NAS at `http://10.86.12.88:8484` (connection test: 95 courses / 5833 lessons).
+- Emulator notes: `adb exec-out screencap -p` returns a black frame on this
+  gfxstream setup — capture with `adb shell screencap /sdcard/x.png` + `adb pull`
+  instead. Program/course detail screens hide the bottom tab bar; drive them by
+  back-navigation or uiautomator dump bounds.
+
+### Owner-reported bug: "sync specialization exits the app; downloads stay in queue"
+
+1. **Root cause (crash, fixed in `da35bff`):** when the download worker actually
+   runs, `SyncWorker.setForeground()` starts WorkManager's
+   `SystemForegroundService` with `FOREGROUND_SERVICE_TYPE_DATA_SYNC`, but the
+   merged manifest declared that service with **no** `foregroundServiceType`.
+   On API 34 `startForeground` throws `IllegalArgumentException: foregroundServiceType
+   0x00000001 is not a subset of foregroundServiceType attribute 0x00000000`,
+   the app process dies, WorkManager restarts the service and it crashes again in
+   a loop. Captured verbatim from logcat on the emulator.
+   Fix: app manifest overrides the service element with
+   `android:foregroundServiceType="dataSync"` + `tools:node="merge"` (verified in
+   the merged APK manifest: `foregroundServiceType(0x01010599)=0x00000001`).
+2. **Second stall (configuration, not a code bug):** `SyncWorker.enqueue` applies
+   `NetworkType.UNMETERED` when Settings > "Wi-Fi only downloads" is on (default).
+   The emulator sits on a metered cellular network, so the worker stayed
+   ENQUEUED and all 110 Room rows stayed QUEUED (verified by reading
+   `coursera-offline.db` via `run-as ... sqlite3`: 110 QUEUED, 0 RUNNING).
+   Toggle the setting off (or use Wi-Fi) for the worker to run.
+3. **Emulator acceptance after the fix:** tapped "Sync all 10 courses to phone"
+   → Home banner "Syncing: 110 file(s) in progress"; DB showed
+   `DONE=4 (23.1 MB), RUNNING=2 (181 MB and increasing), QUEUED=105`, app process
+   alive, no AndroidRuntime entries. One row FAILED with "unexpected end of
+   stream" (transient transfer drop; Retry available).
+4. `:app:assembleDebug` and `:app:testDebugUnitTest` exit 0 after the change.
+
+### Still open
+
+- Publish-repo (`coursera-offline-platform`) `android/` copy of the manifest fix
+  is not synced.
+- Full 110-file transfer completion and airplane-mode playback acceptance are
+  still pending (multi-GB over Wi-Fi).
+
+### Follow-up: transient transfer failures now retried (`1607088`)
+
+- Emulator acceptance exposed a second defect: the NAS (running ~30 concurrent
+  crawler jobs) intermittently drops mid-stream connections; every drop
+  permanently FAILED the resource ("unexpected end of stream"), 10 rows in the
+  first minutes although a direct Range probe to the same endpoint returned a
+  healthy 206.
+- `SyncWorker.process` now retries each transfer up to 3 attempts (2 s / 4 s
+  backoff); Range + If-Range resume makes retries cheap. Cancellation
+  propagates unchanged. Re-run on the emulator: previously FAILED files
+  completed, `DONE=18 (178.6 MB), RUNNING=2, FAILED=0` and the app stayed
+  alive with no AndroidRuntime entries.
+
+## 2026-12-15 — Device key authentication (owner request: pair on LAN, no user/password remotely)
+
+State: `INTEGRATION VERIFIED` on the emulator against a locally enforced backend.
+Branch `feature/coursera-dl-gui-downloader`, commits on top of `2334c92`, local only.
+
+### What was built
+
+- **Backend** (`offline_platform/backend`): `services/device_pairing.py` +
+  `api/routes_device.py` + `Device`/`DeviceSession` models. `POST /api/device/pair`
+  is private-LAN-gated (HTTP 403 otherwise) and generates an ECDSA P-256 key pair
+  per device — only the public key is stored; the private key is transferred once.
+  `POST /api/device/challenge` (single-use 120 s nonce) and
+  `POST /api/device/verify` (signature over the nonce → bearer session token,
+  sha256-hashed in `device_sessions`, default TTL 720 h).
+  `GET /api/device/devices` / `DELETE /api/device/{id}` are LAN-only revocation.
+- **Enforcement**: `device_auth_guard` dependency on all guarded API routers. Inactive
+  unless `OFFLINE_PLATFORM_DEVICE_AUTH=1`; with `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST=1`
+  (default) loopback/private clients bypass, remote clients require
+  `Authorization: Device <token>`. `/api/health` and `/api/device/*` stay open.
+- **Android**: `DeviceAuthSigner` (pure JVM, `SHA256withECDSA` over PKCS#8),
+  `DeviceKeyStore` (DataStore: device id/name/private key/token+expiry),
+  `DeviceAuthClient` (pair/challenge/verify, all network work on `Dispatchers.IO`),
+  `DeviceAuthInterceptor` (attaches the token; one automatic re-auth on 401),
+  wired into `AppContainer.authedClient`/`downloadClient` (Retrofit, SyncWorker
+  downloads, subtitle companions, ReadingScreen fetches). Settings gained a
+  "Device key pairing" section (Pair with server / Remove key / status).
+  `network_security_config` now also allows cleartext to `10.0.2.2` (emulator host
+  alias, development only).
+- Python backend needs `cryptography>=42` (added to requirements.txt; install into
+  the NAS deployment venv on next deploy).
+
+### Evidence
+
+- Backend: `python -m unittest discover -s tests` → **122 tests OK** (incl. 10 new
+  `tests/test_device_auth.py`: LAN gating, key transferred once, roundtrip +
+  single-use nonce + wrong key 401, revocation, pairing limit, enforcement
+  matrix). Env note: backend tests run in a fresh `.venv` inside
+  `offline_platform/backend` (system Python 3.14 lacks the deps).
+- Android: `:app:assembleDebug` + `:app:testDebugUnitTest` exit 0 (4 new signer
+  tests: roundtrip, message sensitivity, tamper rejection, CRLF PEM tolerance).
+- **Live integration (enforcement ON, LAN trust OFF, so every request needs a
+  token)**, server log verbatim: `GET /api/library/courses/20 401` →
+  `POST /api/device/pair 200` → `GET /api/settings 401` →
+  `POST /api/device/challenge 200` → `POST /api/device/verify 200` →
+  `GET /api/settings 200` → `GET /api/library/programs 200` →
+  `GET /api/coursera/enrolled 200` → poster/download calls 200. The UI showed
+  "Paired (device 1) — private key stored on this phone". This proves the
+  cross-language signature compatibility (Android `java.security` → Python
+  `cryptography`).
+- Integration defect found and fixed during acceptance: the pairing/verify calls
+  initially ran on the main thread (`NetworkOnMainThreadException`); all
+  `DeviceAuthClient` network work now runs on `Dispatchers.IO`.
+
+### Still open
+
+- Publish-repo sync of both the manifest fix and this feature is pending.
+
+## 2026-12-15 — Device-auth backend deployed to dgnas (live) + emulator acceptance
+
+State: `INTEGRATION VERIFIED` against the live NAS. Commits `eeca61b` + `741c3a0`
+(compose flag), local only. Owner authorized the deployment and supplied the
+`tonyfreemind` sudo password, now recorded in
+`Z:/020-AiCompanyV5/Infrastructure/SECURITY-CREDENTIALS-dgnas.md` (owner-requested
+single location; never copy it into repositories, logs or transcripts).
+
+### Deployment
+
+- Transfer path changed from the previous SMB robocopy (SMB now unreachable from
+  the workstation, error 53) to `scp -O` over SSH — the Synology SFTP subsystem
+  rejects absolute `/volume1` targets, the legacy SCP protocol works.
+- Files synced (hash-verified against the NAS tree, which was otherwise current):
+  `backend/app/{main,models,config}.py`, `backend/app/api/routes_device.py`,
+  `backend/app/services/device_pairing.py`, `backend/requirements.txt`,
+  `backend/tests/{test_device_auth,test_api}.py`,
+  `docker/docker-compose.yml` (now sets `OFFLINE_PLATFORM_DEVICE_AUTH: "1"`).
+- Rebuild: `docker compose up -d --build` in compose project **`docker`** (the
+  container was originally created from `offline_platform/docker/` as the compose
+  working directory — running from `src/` creates a conflicting second project).
+  2 m 2 s, container recreated, `Up (healthy)`.
+- Container verified: `cryptography 51.0.1` installed, `OFFLINE_PLATFORM_DEVICE_AUTH=1`.
+- Live API: `/api/health` 200 with **95 courses / 5833 lessons** (DB intact across
+  the rebuild), `/api/device/devices` 200, `/api/library/courses` 200 (LAN bypass).
+- LAN browser exemption re-confirmed at the owner's request: tokenless requests to
+  `/`, `/api/library/courses`, `/api/library/programs`, `/api/settings`,
+  `/api/downloads` all return 200 from the workstation, and a Playwright headless
+  Chromium against `http://10.86.12.88:8484` renders the full dashboard
+  (specializations, Coursera connected sidebar) with no auth errors — same-network
+  browsers never need a device key.
+
+### Emulator acceptance against the live NAS
+
+- App re-pointed at `http://10.86.12.88:8484`, paired again: "Paired (device 1)"
+  — `sdk_gphone64_x86_64`, visible in `/api/device/devices` with `last_used_at`.
+- Strict-mode proof: with `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST=0` temporarily
+  set (every request needs a token, the cellular-equivalent condition), the
+  container log shows the automatic transparent re-auth:
+  `GET /api/settings 401 → POST /api/device/challenge 200 →
+  POST /api/device/verify 200 → GET /api/settings 200 →
+  /api/library/programs 200 → /api/coursera/enrolled 200 → /api/downloads 200 ×N`,
+  and My Courses rendered fully in the app. LAN trust was then restored to the
+  default (override removed, container recreated, env re-verified).
+
+### Operational note (recorded decision)
+
+- With the default `LAN_TRUST=1`, clients whose traffic reaches the NAS from a
+  private-range source are exempt from the token. If the phone's cellular path
+  terminates over WireGuard, its source address is a private 10.x peer address and
+  the bypass would apply; if it terminates via the public address (ddns-go /
+  IPv6 AAAA), enforcement applies as intended. If key enforcement is ever wanted
+  for the WireGuard path too, set `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST: "0"`
+  in the NAS compose and accept that LAN browser access also needs pairing
+  (the web UI cannot sign challenges yet).
+
+## 2026-12-16 — LAN full-speed downloads + full visual acceptance pass on live NAS
+
+State: INTEGRATION VERIFIED (app functions exercised on emulator against live dgnas)
+
+### LAN full-speed download (commit fbe1e70)
+
+- New `android/.../download/DownloadLanes.kt`: lane decision = queue size when the
+  network is unmetered or the server host is a private address, else the user
+  concurrency setting. `SyncWorker.doWork` computes `isUnmeteredNetwork()` via
+  ConnectivityManager and sizes the Semaphore from that.
+- Settings label now "Download concurrency (cellular/remote)" with a note that LAN
+  transfers are always full-parallel.
+- Tests: `DownloadLanesTest` (5 JVM tests) pass; `:app:testDebugUnitTest` and
+  `:app:assembleDebug` exit 0 (run before commit).
+- Live proof on dgnas (10 Gb LAN, Wi-Fi 6 emulator): DB showed 7 simultaneous
+  RUNNING rows (previous cap was 2); 220 videos (3544 MB) completed, FAILED=0.
+
+### Visual functional pass (emulator vs http://10.86.12.88:8484)
+
+- Playback: lesson "Course Introduction" (course 19, Build RAG Applications) played
+  via Play button; video frames + subtitles render; confirmed advancing (later
+  slide + new subtitle line vs first screenshot).
+- Progress persistence: `pending_progress` accumulated 21 position entries
+  (8.5s → 118.4s) for lesson 1369; `Settings → Sync Progress Now` pushed them —
+  NAS `/api/progress/lessons/1369` then returned
+  `{"completed":true,"position_seconds":172.401}` and the local queue drained to 0.
+  App showed "Progress synced: 31 change(s)".
+- Course/specialization progress reflected everywhere after sync: My Courses
+  "IBM RAG and Agentic AI — 1%", spec page "Learning Progress: 3%", course detail
+  "1/33 lessons · 3%", Home offline card "1/33 lessons · 3%" with progress bar.
+- Reading screen: "Read" on "Course Overview" renders the full HTML article
+  correctly (verified text). Minor: an empty audio player (0:00/0:00) shows at the
+  top of the reading WebView — narration audio is not part of the videos-only
+  download; harmless but could be hidden.
+- Downloads screen: storage summary (3548 MB used · 1 GB free), Completed list with
+  per-file Delete; Delete on a 10 MB entry removed it from the list. Cosmetic:
+  entries display the raw filename ("video: 01@.mp4") instead of the lesson title;
+  storage total does not refresh immediately after delete (updates on next visit).
+- Settings screen: pairing status "Paired as \"sdk_gphone64_x86_64\" (device 1)",
+  toggles, concurrency buttons, pairing explainer all render correctly.
+- Emulator automation notes: `screencap` needs device-side save + pull (Git Bash
+  mangles /sdcard paths unless MSYS_NO_PATHCONV=1); two BACK presses from a detail
+  screen can exit the app — navigate with bottom tabs instead; use
+  `uiautomator dump` for exact tap coordinates (Compose views are invisible to
+  screenshot-based estimates).
+
+### Still open
+
+- Airplane-mode offline playback + progress round-trip after reconnect (long-
+  standing acceptance item; the pieces verified above suggest it will hold).
+- APK install on the owner's phone (owner action).
+- Readings are REMOTE (306 subtitle/reading items not queued) — reading lessons
+  currently fetch content on demand; offline reading of non-downloaded lessons
+  unverified.
+
+## 2026-12-16 — coursera-offline-platform is now the maintained repository (owner decision)
+
+The owner decided that going forward only **this repository**
+(`github.com/FreemindTrader/coursera-offline-platform`) is maintained; the
+`dl_coursera` repository is legacy and no longer receives updates. This commit
+syncs everything from the recent work into this repo:
+
+- Device key authentication (backend routes/service/tests, Android auth client,
+  signer, keystore, compose flag `OFFLINE_PLATFORM_DEVICE_AUTH=1`).
+- LAN full-speed parallel downloads (`DownloadLanes.kt`, SyncWorker lanes logic,
+  tests) — LAN clients need no key; remote devices sign challenges with their
+  per-device private key (no username/password).
+- SyncWorker bounded retry + foreground-service crash fixes.
+- README rewrite documenting the Docker installation, the Android APK, and the
+  LAN vs remote access model.
