@@ -1110,3 +1110,36 @@ syncs everything from the recent work into this repo:
 - SyncWorker bounded retry + foreground-service crash fixes.
 - README rewrite documenting the Docker installation, the Android APK, and the
   LAN vs remote access model.
+
+## 2026-12-16 — Fix: mass-parallel Android downloads exhausted the server DB pool (deployed live)
+
+Owner report: Android app downloads "keep failing". Root cause was NOT a filename
+collision (files are stored as `<library>/<courseId>/<lessonId>/<resourceId>.mp4` —
+the "01@.mp4" display names are per-lesson and never collide). The real cause:
+
+- FastAPI closes a `Depends(get_db)` yield-dependency only **after the response
+  finishes streaming**, so `GET /api/library/resources/{id}/file` pinned one
+  QueuePool connection per in-flight transfer (SQLite QueuePool default 5 + 10
+  overflow = 15).
+- The Android app's LAN full-speed sync (commit fbe1e70 lineage) opens one lane per
+  queued file; >15 parallel transfers starved the pool — every request then timed
+  out after 30s (`QueuePool limit of size 5 overflow 10 reached`) and downloads
+  failed in bulk. NAS container logs showed the SQLAlchemy tracebacks.
+
+Fix (commit 2ed9b10):
+- `routes_media.resource_file` resolves/validates the path in a short-lived
+  `SessionLocal()` that closes before the FileResponse streams.
+- Engine pool raised to `pool_size=10, max_overflow=20, pool_timeout=10`.
+
+Verification:
+- Backend tests: 122 passed (`pytest offline_platform/backend/tests`, Python 3.12 venv).
+- Deployed to dgnas (files streamed over SSH into
+  `/volume1/docker/00-Docker/coursera-offline/src`, `docker compose up -d --build`,
+  container Up (healthy), `/api/health` 200 with 95 courses / 5833 lessons).
+- Live load test mirroring the app's behaviour: 16 concurrent full-file downloads
+  (466 MB total, all HTTP 200, 38s) while polling `/api/health` 20× during the load
+  — every poll 200 within 140–280 ms; NAS logs since rebuild contain 0
+  `QueuePool` entries and 0 non-200 resource requests.
+- Emulator app state restored after the test-setup resets (17 videos briefly set
+  REMOTE; 16 restored to DONE with reconstructed local paths, files were never
+  deleted on the device).
