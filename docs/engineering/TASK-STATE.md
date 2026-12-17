@@ -1143,3 +1143,53 @@ Verification:
 - Emulator app state restored after the test-setup resets (17 videos briefly set
   REMOTE; 16 restored to DONE with reconstructed local paths, files were never
   deleted on the device).
+
+## 2026-12-18 — Android player: fullscreen toggle / remove black bars
+
+Owner reported the lesson video showed black bars (letterboxed) and asked to make it
+full screen. Change scoped to `android/.../ui/player/PlayerScreen.kt` only; the
+maintained repo is this one (`coursera-offline-platform`), not legacy `dl_coursera`.
+
+- Root cause: the Media3 `PlayerView` had no `resizeMode`, so its default
+  `RESIZE_MODE_FIT` preserved the source aspect ratio and left black bars, and there
+  was no fullscreen control anywhere in the app.
+- Fix: added a `Full screen` / `Exit full screen` overlay button on the player.
+  Entering fullscreen sets `requestedOrientation = SCREEN_ORIENTATION_LANDSCAPE`,
+  hides system bars via `WindowCompat.getInsetsController(...).hide()` (which also
+  collapses the Scaffold's NavHost padding), hides the title/"Done" row and sets
+  `PlayerView.resizeMode = RESIZE_MODE_FILL` so the video fills the surface with no
+  bars. Exiting/disposing restores orientation, system bars, FIT mode and the row.
+- `local.properties` (SDK path, gitignored) created locally for the build; no source
+  or dependency changes elsewhere.
+
+Verification (commands executed):
+- `./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon` with workspace
+  JDK 17 + SDK 34 → `BUILD SUCCESSFUL in 1m 37s`, 46/46 tasks executed.
+- Unit tests: `tests=37 skipped=0 failures=0 errors=0` (parsed from
+  `app/build/test-results/testDebugUnitTest/*.xml`).
+- APK: `android/app/build/outputs/apk/debug/app-debug.apk` (21,617,070 bytes,
+  2026-12-18 01:50), newer than the previous latest build.
+- `git diff --stat`: 1 file changed, 70 insertions(+), 10 deletions(-).
+
+### Emulator integration verification (2026-12-18)
+
+State: `INTEGRATION VERIFIED`. AVD `coursera_test` (Android 14, x86_64, 1080x2340)
+booted with the documented WHPX/swiftshader command; APK installed with
+`adb install -r` → `Success`. Dismissed a one-time "System UI isn't responding" ANR
+dialog (emulator slowness, not the app). Navigated Home → "Build RAG Applications:
+Get Started" → played the downloaded "Why RAG?" lesson.
+
+- Player opened with the new **Full screen** button at top-right and the normal
+  "Why RAG?" title / "Done" row at the bottom.
+- Tapping **Full screen**: `user_rotation` stayed 0 but window
+  `mRotation=ROTATION_90`, bounds `Rect(0,0-2340,1080)` — landscape engaged; system
+  bars hidden; title/"Done" row gone; **Exit full screen** button shown. Android's
+  one-time "Viewing full screen" immersive hint appeared; tapped "Got it". Video
+  (speaker + subtitle) rendered across the full landscape width — no pillarbox bars.
+- Tapping **Exit full screen**: `mRotation=ROTATION_0` (portrait restored), system
+  bars back, "Full screen" button and title/"Done" row restored.
+
+Screenshots captured on-device (via `adb shell screencap /sdcard/x.png` + `adb pull`,
+because `adb exec-out screencap` returns black on this gfxstream setup).
+
+State: `INTEGRATION VERIFIED`. Not committed/pushed.

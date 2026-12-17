@@ -69,20 +69,24 @@ You paid for the course. Coursera keeps it behind a login, a connection and a br
 
 ## See it in action
 
-![My Courses dashboard — real covers, specializations, live progress](docs/screenshots/unified-dashboard.png)
+All screenshots are real captures from the running app — not mockups or placeholders.
 
-| Course overview | Coursera-style lesson groups |
+![My Courses dashboard — real cover artwork, specializations and live progress](docs/screenshots/library.png)
+
+| Professional Certificate program | Course overview |
 |---|---|
-| ![Course overview](docs/screenshots/course-overview.png) | ![Outline](docs/screenshots/ibm-ai-workflow-outline.png) |
+| ![IBM RAG and Agentic AI program](docs/screenshots/program.png) | ![Course overview](docs/screenshots/course-overview.png) |
 
 | Video with subtitles | Narrated reading |
 |---|---|
-| ![Video](docs/screenshots/lesson-video.png) | ![Reading](docs/screenshots/ibm-ai-workflow-reading.png) |
+| ![Video](docs/screenshots/lesson-video.png) | ![Reading](docs/screenshots/lesson-reading.png) |
 
-More screenshots: [downloads](docs/screenshots/downloads.png) ·
+More web screenshots: [dashboard](docs/screenshots/unified-dashboard.png) ·
+[my courses](docs/screenshots/my-courses.png) ·
+[downloads](docs/screenshots/downloads.png) ·
+[settings](docs/screenshots/settings.png) ·
 [quiz](docs/screenshots/ibm-ai-workflow-quiz.png) ·
-[withheld item](docs/screenshots/ibm-ai-workflow-withheld.png) —
-all captured from the running app, not mockups.
+[withheld item](docs/screenshots/ibm-ai-workflow-withheld.png).
 
 ### The Android app, on a real phone
 
@@ -90,12 +94,13 @@ all captured from the running app, not mockups.
 |---|---|
 | ![Android My Courses](docs/screenshots/android-courses.png) | ![Android specialization](docs/screenshots/android-specialization.png) |
 
-| Offline playback with subtitles | Downloads manager |
+| Full-screen offline playback | Downloads manager |
 |---|---|
-| ![Android player](docs/screenshots/android-player.png) | ![Android downloads](docs/screenshots/android-downloads.png) |
+| ![Android full-screen player](docs/screenshots/android-player-fullscreen.png) | ![Android downloads](docs/screenshots/android-downloads.png) |
 
 More phone screenshots: [home](docs/screenshots/android-home.png) ·
 [lesson list](docs/screenshots/android-course.png) ·
+[player (normal view)](docs/screenshots/android-player.png) ·
 [settings with device pairing](docs/screenshots/android-settings.png).
 
 ## Quick start — from install to binge-learning
@@ -301,7 +306,8 @@ no Coursera login on the phone, no cookies, ever.
   queued files download in parallel at full speed**; the concurrency setting governs
   only cellular/remote transfers.
 - **Offline playback** — local MP4 with local VTT subtitles, resume position, 10s seek
-  controls, landscape support; readings render offline in a sandboxed WebView with
+  controls and a **full-screen toggle** (landscape, system bars hidden, video fills the
+  display with no letterbox bars); readings render offline in a sandboxed WebView with
   JavaScript disabled.
 - **Progress round-trip** — progress recorded offline is queued on-device and
   reconciled with the server on reconnect (completion preserved, newer timestamp wins),
@@ -447,6 +453,7 @@ This project ships with its own test evidence:
 - [x] Device-key authentication for remote access (LAN stays keyless by default)
 - [x] Android companion app (APK): offline sync, playback, progress round-trip
 - [x] LAN full-speed parallel downloads in the Android app
+- [x] Android full-screen video playback (landscape, edge-to-edge, no letterbox bars)
 - [ ] Web-browser support for device-key challenges (today only the app can sign)
 - [ ] Dark mode and keyboard-only navigation
 - [ ] Playlist-style continuous playback

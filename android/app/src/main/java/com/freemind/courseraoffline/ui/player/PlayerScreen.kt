@@ -1,5 +1,8 @@
 package com.freemind.courseraoffline.ui.player
 
+import android.app.Activity
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,18 +19,24 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.freemind.courseraoffline.AppContainer
 import com.freemind.courseraoffline.data.db.LessonEntity
@@ -47,6 +56,10 @@ import java.io.File
 @Composable
 fun PlayerScreen(container: AppContainer, lessonId: Int, onBack: () -> Unit) {
     val context = LocalContext.current
+    val activity = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
+        .filterIsInstance<Activity>()
+        .firstOrNull()
+    var isFullscreen by remember { mutableStateOf(false) }
     val lessonEntity = produceState<LessonEntity?>(initialValue = null, lessonId) {
         value = container.db.courseDao().lesson(lessonId)
     }.value
@@ -128,22 +141,69 @@ fun PlayerScreen(container: AppContainer, lessonId: Int, onBack: () -> Unit) {
         }
     }
 
+    // True fullscreen: rotate to landscape and hide system bars while active.
+    // Insets collapse to zero, so the Scaffold's NavHost padding disappears too.
+    DisposableEffect(isFullscreen) {
+        val insetsController = activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView)
+        }
+        if (isFullscreen) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            insetsController?.hide(WindowInsetsCompat.Type.systemBars())
+            insetsController?.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            insetsController?.show(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            insetsController?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(
-                factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        this.player = player
+                        useController = true
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
+                update = { view ->
+                    // FIT preserves aspect ratio and shows black bars; FILL uses the
+                    // whole surface so the video is full screen without letterboxing.
+                    view.resizeMode = if (isFullscreen) {
+                        AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    } else {
+                        AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                },
             )
+            TextButton(
+                onClick = { isFullscreen = !isFullscreen },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+            ) {
+                Text(
+                    if (isFullscreen) "Exit full screen" else "Full screen",
+                    color = Color.White,
+                )
+            }
         }
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                lessonEntity.title,
-                color = Color.White,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-            )
-            TextButton(onClick = onBack) { Text("Done", color = Color.White) }
+        if (!isFullscreen) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    lessonEntity.title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                TextButton(onClick = onBack) { Text("Done", color = Color.White) }
+            }
         }
     }
 }
