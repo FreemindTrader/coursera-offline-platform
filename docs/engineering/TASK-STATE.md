@@ -1192,4 +1192,21 @@ Get Started" → played the downloaded "Why RAG?" lesson.
 Screenshots captured on-device (via `adb shell screencap /sdcard/x.png` + `adb pull`,
 because `adb exec-out screencap` returns black on this gfxstream setup).
 
-State: `INTEGRATION VERIFIED`. Not committed/pushed.
+### Commit / publish (2026-12-18)
+
+Committed all of the above on branch `main` as `e37b272` and pushed to
+`origin` (`https://github.com/FreemindTrader/coursera-offline-platform.git`):
+`85fc75f..e37b272 main -> main`. Post-push verification:
+`git rev-list --left-right --count origin/main...main` → `0 0` (in sync),
+`git status --short --branch` → `## main...origin/main` (clean).
+
+README refresh in the same commit: replaced the stale blue-card `library.png`
+hero and the "AWM" placeholder outline reference with real full-artwork captures
+from the live NAS (`library.png`, `program.png`, `lesson-video.png` with playback
+running, `lesson-reading.png`, `downloads.png`, `settings.png`) plus a real
+Android fullscreen capture (`android-player-fullscreen.png`, 2340×1080). All 19
+README screenshot references resolve to existing files. `course-overview.png`
+was kept at its original version (real cover photo) after a fresh capture was
+rejected for showing a placeholder card.
+
+State: `INTEGRATION VERIFIED`. Committed and pushed to GitHub `main`.
