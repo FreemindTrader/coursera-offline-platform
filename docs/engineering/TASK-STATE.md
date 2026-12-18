@@ -1268,5 +1268,5 @@ Verification executed:
 - Synthetic lab API: `GET` returned notebook/assets with empty missing list;
   `POST` returned 503 with Docker mocked unavailable.
 
-Git state: branch `main`, base `4e5b3e4`; changes are uncommitted. Commit/push
-requires explicit owner authorization.
+Git state: branch `main`, implementation committed as `431289b` and pushed to
+`origin/main`.
