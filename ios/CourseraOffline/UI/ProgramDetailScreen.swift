@@ -94,7 +94,7 @@ struct ProgramDetailScreen: View {
                                        onOpen: { if let id = card.localCourseId {
                                            onOpenCourse?(id)
                                        } },
-                                       onDownload: {}, onCancel: {}, onRetry: {})
+                                       onDownload: { _ in }, onCancel: { _ in }, onRetry: { _ in })
                     }
                 }
                 .padding(.vertical, 8)

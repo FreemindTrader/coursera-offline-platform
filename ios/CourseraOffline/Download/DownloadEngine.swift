@@ -34,25 +34,28 @@ actor DownloadEngine {
     /// run is in flight (mirrors the WorkManager REPLACE policy by ignoring the
     /// second call until the first finishes; queued rows are picked up again).
     func start() {
-        guard !running else { return }
-        let requireWifi = settings.settings.wifiOnly
-        if requireWifi && !network.isUnmetered && !DownloadLanes.isPrivateHost(in: settings.serverUrl) {
+        let snapshot = settings.snapshot()
+        if snapshot.wifiOnly && !network.isUnmetered
+            && !DownloadLanes.isPrivateHost(in: snapshot.serverUrl) {
             return // constrain to unmetered networks, like the WorkManager UNMETERED constraint
         }
+        Task { await self.runEngineLoop() }
+    }
+
+    private func runEngineLoop() async {
+        guard !running else { return }
         running = true
-        Task { [weak self] in
-            await self?.runOnce()
-            self?.running = false
-            // Chain: rows queued while we were running get processed immediately.
-            let remaining = (try? self?.dao.downloads().filter { $0.state == .queued }) ?? nil
-            if let remaining, !remaining.isEmpty {
-                await self?.start()
-            }
+        defer { running = false }
+        await runOnce()
+        // Chain: rows queued while we were running get processed immediately.
+        let remaining = ((try? dao.downloads()) ?? []).filter { $0.state == .queued }
+        if !remaining.isEmpty {
+            await start()
         }
     }
 
     func runOnce() async {
-        let appSettings = settings.settings
+        let appSettings = settings.snapshot()
         let snapshot = (try? dao.downloads()) ?? []
         // Recovery: rows left RUNNING by a previous run that was cancelled or killed
         // would never be picked up again (only QUEUED is processed).

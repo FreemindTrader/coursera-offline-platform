@@ -30,7 +30,13 @@ final class SettingsStore: ObservableObject {
         settings = Self.load(from: defaults)
     }
 
-    private static func load(from defaults: UserDefaults) -> AppSettings {
+    /// Nonisolated snapshot for background callers (download engine, API client);
+    /// reads UserDefaults directly so it is callable from any context.
+    nonisolated func snapshot() -> AppSettings {
+        Self.load(from: defaults)
+    }
+
+    nonisolated static func load(from defaults: UserDefaults) -> AppSettings {
         var s = defaultSettings
         if let url = defaults.string(forKey: "server_url") { s.serverUrl = url }
         if defaults.object(forKey: "wifi_only") != nil { s.wifiOnly = defaults.bool(forKey: "wifi_only") }
@@ -44,7 +50,10 @@ final class SettingsStore: ObservableObject {
         return s
     }
 
-    var serverUrl: String { settings.serverUrl }
+    /// Nonisolated current server URL for the API client and downloader.
+    nonisolated var serverUrl: String {
+        snapshot().serverUrl
+    }
 
     func setServerUrl(_ url: String) {
         let trimmed = url.trimmingCharacters(in: .whitespaces)

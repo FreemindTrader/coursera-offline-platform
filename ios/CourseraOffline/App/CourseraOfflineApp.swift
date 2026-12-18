@@ -34,6 +34,6 @@ struct RootView: View {
     @EnvironmentObject var container: AppContainer
 
     var body: some View {
-        AppScaffold(container: container)
+        AppScaffold()
     }
 }

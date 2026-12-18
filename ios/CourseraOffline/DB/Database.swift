@@ -1,6 +1,9 @@
 import Foundation
 import SQLite3
 
+/// SQLite's SQLITE_TRANSIENT (destructor) is not exposed to Swift.
+private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
 /// Minimal thread-safe SQLite wrapper used in place of Room (no third-party
 /// dependencies). Writes post `Database.changeNotification` so UI observers can
 /// re-query, mirroring the reactive Room `Flow`s on Android.
