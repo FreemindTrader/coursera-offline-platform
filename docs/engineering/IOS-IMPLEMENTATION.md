@@ -120,9 +120,12 @@ Remaining deliberate differences:
 
 ## 4. Verification evidence
 
-- CI run: see §5 (iOS Build workflow, `macos-15`).
-- Simulator test suite: XCTest summary in the run log
-  (`ios-test-results` artifact).
+- CI run: **success** — [iOS Build run 50370897644](https://github.com/FreemindTrader/coursera-offline-platform/actions/runs/50370897644)
+  (commit `635ef72`, `macos-15`, 2026-12-18).
+- Simulator test suite: **49 tests executed, 0 failures**
+  (`CourseraOfflineTests.xctest passed`, from the `ios-test-results` artifact).
+- Device (unsigned arm64 Release) build: **success**; packaged IPA artifact
+  `CourseraOffline-unsigned-ipa` (~590 KB) published on the run.
 - Physical-device testing: **unverified** — no iPhone is available to this
   workstation. IPA installation, on-device playback, AltStore refresh survival
   and offline playback must be validated by the user following
@@ -137,7 +140,9 @@ Remaining deliberate differences:
   on-device with the user's free Apple ID.
 - Bundle id `com.freemind.courseraoffline` is stable across builds (AltStore
   update-in-place requirement).
-- Run record: (filled after the verified run — see TASK-STATE.md).
+- Verified run record: run id `50370897644`, commit `635ef72`, conclusion
+  `success`; artifacts `CourseraOffline-unsigned-ipa`, `ios-test-results`,
+  `ios-build-logs`.
 
 ## 6. Known limitations
 

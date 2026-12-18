@@ -1,5 +1,29 @@
 # Task state
 
+Repository: `FreemindTrader/coursera-offline-platform` · Branch: `main`
+· Updated: 2026-12-18
+
+## Current objective — iOS port (completed implementation)
+
+1. Implement the native SwiftUI iOS app mirroring the Android architecture
+   (offline-first catalog, device-key auth, download engine, offline progress
+   sync, AVPlayer playback with external subtitles, reading view, four-tab UI).
+2. CI pipeline producing an AltStore-ready unsigned IPA on GitHub Actions.
+
+## Completion state
+
+- Implementation: `IMPLEMENTED` (commits f4cf9bb…635ef72, `ios/` + workflow).
+- Automated tests: `TEST VERIFIED` — 49 XCTest tests, 0 failures on the GitHub
+  Actions iOS simulator (run 50370897644, commit 635ef72).
+- CI build/IPA: `BUILD VERIFIED` — unsigned device build + IPA artifact
+  `CourseraOffline-unsigned-ipa` published on run 50370897644 (conclusion:
+  success).
+- Physical device (install, playback, AltStore refresh survival): **NOT
+  STARTED** — no iPhone available to this workstation; user must follow
+  `ios/BUILD-INSTALL.md`.
+
+## Historical (legacy dl_coursera task, 2026-12-11)
+
 Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ibm-certificate`
 · Base commit: `0457d23` · Updated: 2026-12-11
 
