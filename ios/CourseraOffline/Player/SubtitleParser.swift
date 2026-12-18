@@ -36,15 +36,14 @@ enum SubtitleParser {
         for block in blocks {
             var lines = block.split(separator: "\n", omittingEmptySubsequences: false)
                 .map(String.init)
-            // Skip cue identifiers (VTT numeric ids / SRT numbering).
-            while let first = lines.first, !first.contains("-->") {
-                if first.trimmingCharacters(in: .whitespaces).isEmpty {
-                    lines.removeFirst()
-                } else {
-                    break
-                }
+            // Skip cue identifiers (VTT numeric ids / SRT numbering): every leading
+            // line until the timing line.
+            while let first = lines.first,
+                  !first.contains("-->"),
+                  !first.trimmingCharacters(in: .whitespaces).isEmpty {
+                lines.removeFirst()
             }
-            if lines.first?.contains("-->") != true { continue }
+            guard lines.first?.contains("-->") == true else { continue }
             let timingLine = lines.removeFirst()
             let times = timingLine.components(separatedBy: "-->")
             guard times.count == 2 else { continue }

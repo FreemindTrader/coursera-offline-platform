@@ -18,10 +18,10 @@ final class SubtitleParserTests: XCTestCase {
         """
         let cues = SubtitleParser.parse(vtt)
         XCTAssertEqual(cues.count, 2)
-        XCTAssertEqual(cues[0].startSeconds, 1.0, accuracy: 0.001)
-        XCTAssertEqual(cues[0].endSeconds, 3.5, accuracy: 0.001)
-        XCTAssertEqual(cues[0].text, "Hello world") // inline tags stripped
-        XCTAssertEqual(cues[1].text, "Second cue")
+        XCTAssertEqual(cues.first?.startSeconds ?? -1, 1.0, accuracy: 0.001)
+        XCTAssertEqual(cues.first?.endSeconds ?? -1, 3.5, accuracy: 0.001)
+        XCTAssertEqual(cues.first?.text, "Hello world") // inline tags stripped
+        XCTAssertEqual(cues.last?.text, "Second cue")
     }
 
     func testParsesSrtWithCommaMilliseconds() {
@@ -36,8 +36,8 @@ final class SubtitleParserTests: XCTestCase {
         """
         let cues = SubtitleParser.parse(srt)
         XCTAssertEqual(cues.count, 2)
-        XCTAssertEqual(cues[0].startSeconds, 1.0, accuracy: 0.001)
-        XCTAssertEqual(cues[0].text, "Hallo Welt – Ünïcödé ✓")
+        XCTAssertEqual(cues.first?.startSeconds ?? -1, 1.0, accuracy: 0.001)
+        XCTAssertEqual(cues.first?.text, "Hallo Welt – Ünïcödé ✓")
     }
 
     func testHandlesUtf8Bom() {

@@ -431,6 +431,34 @@ cd android
 
 Full app documentation: [android/README.md](android/README.md).
 
+## iOS companion app (IPA, AltStore)
+
+A native iOS client (SwiftUI + AVPlayer) with the same offline behavior as the
+Android app: same dark Netflix-style interface, same device-key pairing, same
+Range-resume download engine, same offline progress queue and conflict policy.
+It works with the existing platform server — no separate iOS backend, no
+Coursera cookies on the phone.
+
+- **Supported iOS versions:** iOS 16.0+ (iPhone; portrait UI, landscape video).
+- **Offline library** — course catalog, lessons, videos, VTT/SRT subtitles,
+  reading lessons and progress all live in app-private storage (SQLite catalog
+  + media files, excluded from iCloud backups) and survive app/device restarts
+  and AltStore signing refreshes.
+- **Playback** — AVPlayer with standard iOS controls, resume position, seek,
+  playback-speed selection (0.5×–2×), fullscreen landscape mode, and external
+  VTT/SRT subtitle files rendered by a synchronized overlay.
+- **Installation** — the GitHub Actions **iOS Build** workflow produces an
+  unsigned IPA artifact; **AltStore Classic** (Windows AltServer + free Apple
+  ID, 7-day refresh) signs and installs it. No paid developer account, no App
+  Store, no Mac required.
+
+```bash
+# iOS tests/build run on GitHub Actions (macOS runners); see:
+#   .github/workflows/ios.yml     (test + unsigned IPA artifact)
+#   ios/BUILD-INSTALL.md          (trigger, download, AltStore install/refresh)
+#   docs/engineering/IOS-IMPLEMENTATION.md  (architecture + feature parity matrix)
+```
+
 ## Access model — LAN vs remote
 
 | | On your LAN / intranet | Remote (away from home) |
