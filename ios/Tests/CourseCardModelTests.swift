@@ -27,7 +27,7 @@ final class CourseCardModelTests: XCTestCase {
             courses: [summary("a", completed: 3, lessons: 10, progress: 30.0)],
             jobs: [])
         XCTAssertEqual(cards.enrolledCards.first?.state, .inProgress)
-        XCTAssertEqual(cards.enrolledCards.map { stateLabel($0) }, ["Downloaded"])
+        XCTAssertEqual(cards.enrolledCards.map { stateLabel($0.state) }, ["Downloaded"])
     }
 
     func testEnrolledCourseFullyCompletedMapsToCompleted() {
