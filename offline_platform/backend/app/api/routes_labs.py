@@ -1,16 +1,16 @@
-"""Lab discovery and JupyterLab lifecycle API.
+"""Lab discovery and JupyterLab launch API.
 
-Read-only discovery needs no Docker. Starting a lab invokes the platform's own
-local JupyterLab service (Docker Compose) with a per-lesson notebook mount; no
-Coursera endpoint is contacted. JupyterLab is bound to loopback and protected by
-a token — the browser receives a one-time URL, never the token through a public
-endpoint.
+JupyterLab runs as its own always-on Compose service. The backend shares its
+token through a persistent file, checks that the service is reachable, and
+returns a tokenized URL for the requested notebook. No Docker control and no
+Coursera endpoint is used by this process.
 """
 from __future__ import annotations
 
 import os
-import secrets
-import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,17 +18,15 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import config
-from ..database import SessionLocal, get_db
-from ..models import Lesson, Module, Resource
-from ..security import UnsafePath
+from ..database import get_db
+from ..models import Lesson, Resource
 from ..services import labs
 
 router = APIRouter(prefix='/api/labs', tags=['labs'])
 
-LABS_URL = os.environ.get('OFFLINE_PLATFORM_LABS_URL', 'http://127.0.0.1:8888')
-LABS_COMPOSE = os.environ.get(
-    'OFFLINE_PLATFORM_LABS_COMPOSE',
-    str(config.REPO_ROOT / 'offline_platform' / 'docker' / 'docker-compose.labs.yml'),
+LABS_URL = os.environ.get('OFFLINE_PLATFORM_LABS_URL', 'http://127.0.0.1:8888').rstrip('/')
+LABS_TOKEN_FILE = Path(
+    os.environ.get('OFFLINE_PLATFORM_LABS_TOKEN_FILE', str(config.DATA_DIR / 'labs-token'))
 )
 
 
@@ -66,11 +64,33 @@ def _notebook_resource(db: Session, lesson_id: int) -> tuple[Resource, Lesson]:
     return resource, lesson
 
 
-def _docker_available() -> bool:
+def _token() -> str:
     try:
-        return subprocess.run(['docker', 'info'], capture_output=True, timeout=8).returncode == 0
-    except (OSError, subprocess.SubprocessError):
+        return LABS_TOKEN_FILE.read_text(encoding='utf-8').strip()
+    except OSError:
+        return ''
+
+
+def _jupyter_available(token: str) -> bool:
+    if not token:
         return False
+    request = urllib.request.Request(
+        LABS_URL + '/api/status', headers={'Authorization': 'token ' + token}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            return response.status == 200
+    except (OSError, urllib.error.URLError):
+        return False
+
+
+def _environment() -> tuple[str, str]:
+    token = _token()
+    if not token:
+        return 'not-configured', 'JupyterLab token file is missing'
+    if not _jupyter_available(token):
+        return 'jupyter-unavailable', 'JupyterLab is not reachable at %s' % LABS_URL
+    return 'ready', ''
 
 
 @router.get('/lesson/{lesson_id}', response_model=LabInfo)
@@ -79,7 +99,7 @@ def lab_info(lesson_id: int, db: Session = Depends(get_db)) -> LabInfo:
     lab = labs.find_lab_for_notebook(Path(resource.path))
     if lab is None:
         raise HTTPException(status_code=404, detail='Lab index is missing; rescan the library')
-    available = _docker_available()
+    environment, reason = _environment()
     return LabInfo(
         lesson_id=lesson_id,
         notebook_resource_id=resource.id,
@@ -87,48 +107,30 @@ def lab_info(lesson_id: int, db: Session = Depends(get_db)) -> LabInfo:
         notebooks=lab.notebooks,
         assets=lab.assets,
         missing=lab.missing,
-        environment='ready' if available else 'docker-unavailable',
-        reason='' if available else 'Docker is not running on this host',
+        environment=environment,
+        reason=reason,
     )
 
 
 @router.post('/lesson/{lesson_id}/start', response_model=LabLaunch)
 def start_lab(lesson_id: int, db: Session = Depends(get_db)) -> LabLaunch:
-    resource, lesson = _notebook_resource(db, lesson_id)
+    resource, _lesson = _notebook_resource(db, lesson_id)
     lab = labs.find_lab_for_notebook(Path(resource.path))
     if lab is None:
         raise HTTPException(status_code=404, detail='Lab index is missing; rescan the library')
-    if not Path(LABS_COMPOSE).is_file():
-        raise HTTPException(status_code=503, detail='JupyterLab configuration is not installed')
     try:
         labs_root = labs.lab_root().resolve()
-        target = lab.directory.resolve()
-        if labs_root not in target.parents:
-            raise UnsafePath('lab directory is outside the lab root')
-    except (OSError, UnsafePath):
-        raise HTTPException(status_code=403, detail='Unsafe lab path')
-    if not _docker_available():
-        raise HTTPException(status_code=503, detail='Docker is not running on this host')
-    token = secrets.token_urlsafe(24)
-    env = dict(os.environ)
-    env['LABS_NOTEBOOK_DIR'] = str(target)
-    env['LABS_TOKEN'] = token
-    env['LABS_NAME'] = 'coursera-lab-%s' % lesson.id
-    try:
-        result = subprocess.run(
-            ['docker', 'compose', '-f', LABS_COMPOSE, 'up', '-d', '--remove-orphans'],
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=120,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise HTTPException(status_code=503, detail='Failed to start JupyterLab: %s' % exc)
-    if result.returncode != 0:
-        raise HTTPException(status_code=503, detail='JupyterLab failed to start: %s' % result.stderr[-300:])
-    notebook_name = Path(resource.path).relative_to(target).as_posix()
-    return LabLaunch(
-        url='%s/lab/tree/%s?token=%s' % (LABS_URL, notebook_name, token),
-        notebook=notebook_name,
-        environment='running',
+        notebook = Path(resource.path).resolve()
+        relative = notebook.relative_to(labs_root).as_posix()
+    except (OSError, ValueError):
+        raise HTTPException(status_code=403, detail='Notebook is outside the lab root')
+    environment, reason = _environment()
+    if environment != 'ready':
+        raise HTTPException(status_code=503, detail=reason or 'JupyterLab is not ready')
+    token = urllib.parse.quote(_token(), safe='')
+    url = '%s/lab/tree/%s?token=%s' % (
+        LABS_URL,
+        urllib.parse.quote(relative, safe='/'),
+        token,
     )
+    return LabLaunch(url=url, notebook=relative, environment='running')

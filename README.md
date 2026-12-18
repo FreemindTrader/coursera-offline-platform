@@ -6,7 +6,8 @@
 
 A local-first learning platform that turns your Coursera downloads into a private,
 Netflix-style course library — real video playback, subtitles, narrated readings, progress
-tracking and a beautiful web UI that runs entirely on your machine. A native **Android
+tracking, an offline **JupyterLab** for hands-on notebooks, and a beautiful web UI that
+runs entirely on your machine. A native **Android
 app** syncs selected courses to your phone for fully offline study and syncs your
 progress back.
 
@@ -62,6 +63,7 @@ You paid for the course. Coursera keeps it behind a login, a connection and a br
 | 📖 | **Safe reading renderer** | Downloaded HTML in a sandboxed iframe — scripts and remote resources blocked |
 | ✅ | **Progress & resume** | Position and completion per lesson; course progress bar drives "Continue learning" |
 | 🧠 | **Self-review quizzes** | Downloaded quiz questions render like on Coursera — ungraded, no fabricated answers |
+| 🧪 | **Offline Jupyter labs** | Notebooks shipped in Coursera ZIP supplements are extracted automatically; **Launch Lab** opens the lesson's notebook in a private, token-authenticated JupyterLab with persistent edits and preinstalled datasets |
 | ⬇️ | **Download manager** | Paste a Coursera URL, watch live logs, get automatic import when the download finishes |
 | 🕵️ | **Completeness audit** | Every outline item classified (`COMPLETE` / `PARTIAL` / `MISSING` / `UNSUPPORTED` / `ACCESS-RESTRICTED`) so nothing silently disappears |
 | 🎞️ | **Media library export** | Export courses as Jellyfin/Plex-style shows: course = season, lesson = episode, with posters and NFO metadata |
@@ -291,6 +293,102 @@ Open `http://<server-ip>:8484` from any browser on the LAN — no login, no key 
 > Windows library onto the NAS, and a verification checklist — lives in
 > [offline_platform/docker/README.md](offline_platform/docker/README.md).
 
+## Offline Jupyter labs — notebooks that actually run
+
+Some Coursera courses ship hands-on Jupyter notebooks inside ZIP attachments
+(`AIF360-tutorial.ipynb.zip`, case-study bundles). The platform already downloads those
+ZIPs; now it turns them into working labs **without contacting Coursera**.
+
+- **Automatic extraction** — every notebook-bearing ZIP is expanded into a persistent
+  workspace (`/data/app/labs/<id>/`), preserving relative paths, rejecting path traversal
+  and macOS `._` stubs, and keeping edits across library rescans. A `lab-index.json`
+  records notebooks, supporting datasets and any missing referenced files.
+- **Launch Lab** — lessons with a notebook show a **Launch Lab** button. Clicking it asks
+  the backend to check JupyterLab, then opens the exact notebook at a tokenized LAN URL.
+- **A separate, private JupyterLab container** — the labs stack is an independent Compose
+  project (`coursera-labs`, container `coursera-jupyterlab`) so it can never disturb the
+  platform container. It binds port `8888` only to the NAS private LAN address and
+  requires token authentication (unauthenticated requests get HTTP 403). The backend needs
+  no Docker socket: it shares the token through a mode-600 file and checks
+  `/api/status`.
+- **Truly offline execution** — the lab image bakes Python packages and datasets at
+  **build time** (for AIF360: `aif360==0.6.1` plus the German Credit raw data inside
+  `aif360/data/raw/german/`). Notebook cells that load data and compute therefore run
+  with no network at all.
+- **Persistent edits** — notebooks, datasets and new test notebooks are written into
+  `/volume1/docker/00-Docker/coursera-offline/appdata/labs`, so they survive container
+  restarts and browser closes — on desktop and on an Android browser over the private LAN.
+
+### Set up the lab service on the NAS
+
+The platform compose file expects a shared token file at `/data/app/labs-token`
+(`OFFLINE_PLATFORM_LABS_TOKEN_FILE`), the launch URL in
+`OFFLINE_PLATFORM_LABS_URL`, and `OFFLINE_PLATFORM_LABS_OWNER=1000:100` so extracted labs
+stay writable by the non-root Jupyter user. Create the secrets on the server:
+
+```bash
+cd /volume1/docker/00-Docker/coursera-offline
+python3 -c "import secrets; print(secrets.token_urlsafe(32))" \
+  | ssh <nas-admin>@<server-ip> 'read T; \
+      printf "%s\n" "$T" > /volume1/docker/00-Docker/coursera-offline/appdata/labs-token; \
+      chmod 600 /volume1/docker/00-Docker/coursera-offline/appdata/labs-token; \
+      printf "LABS_TOKEN=%s\nLABS_NOTEBOOK_DIR=/volume1/docker/00-Docker/coursera-offline/appdata/labs\nLABS_BIND_HOST=<server-ip>\nLABS_REQUIREMENTS_DIR=/volume1/docker/00-Docker/coursera-offline/lab-requirements\n" "$T" \
+        > /volume1/docker/00-Docker/coursera-offline/labs.env; \
+      chmod 600 /volume1/docker/00-Docker/coursera-offline/labs.env'
+```
+
+Build and start both stacks:
+
+```bash
+cd /volume1/docker/00-Docker/coursera-offline/src
+
+# Platform (backend + built frontend)
+sudo docker compose -f offline_platform/docker/docker-compose.yml up -d --build
+
+# JupyterLab (separate project; builds offline_platform/docker/Dockerfile.labs)
+sudo docker compose --env-file /volume1/docker/00-Docker/coursera-offline/labs.env \
+  -f offline_platform/docker/docker-compose.labs.yml up -d --build
+```
+
+Then rescan the library once so notebooks get extracted
+(`POST http://<server-ip>:8484/api/library/rescan`), open a notebook lesson in the web UI,
+and press **Launch Lab**.
+
+| Service | Container | Image | Port |
+|---|---|---|---|
+| Coursera Offline Platform | `coursera-offline-platform` | `coursera-offline-platform:latest` | `0.0.0.0:8484` |
+| JupyterLab | `coursera-jupyterlab` | `coursera-jupyterlab-labs:local` | `<server-ip>:8888` (private LAN only) |
+
+**Verify:**
+
+```bash
+curl http://<server-ip>:8484/api/health
+curl -X POST http://<server-ip>:8484/api/labs/lesson/<lesson-id>/start
+```
+
+The second call returns a URL of the form
+`http://<server-ip>:8888/lab/tree/<lab>/<notebook>.ipynb?token=…` (treat the token as a
+secret). Open that URL in a browser on the LAN to use the notebook.
+
+**Notes and honest limits**
+
+- Only ZIP attachments containing `.ipynb` are expanded. Labs that exist solely as an
+  external Coursera workspace without a downloaded ZIP are not covered.
+- More courses may need extra Python packages or datasets. Add them to
+  `offline_platform/docker/Dockerfile.labs` and rebuild the image; runtime execution
+  deliberately avoids downloading packages. Notebook cells that themselves call
+  `pip install` or fetch data fail offline unless those dependencies are preinstalled.
+- JupyterLab is not exposed publicly and is not proxied through port 8484; it is reached
+  directly at the NAS private address with the token. Use a private LAN address only.
+- Backup `appdata/labs`, `appdata/labs-token`, `labs.env` and `platform.db`; stop the labs
+  stack with `docker compose --env-file … -f offline_platform/docker/docker-compose.labs.yml down`
+  (never use `down -v`, and never delete the course archive).
+- Verified on the NAS (Docker 24.0.2, Compose v2.20.1): real AIF360 notebook execution,
+  dataset loading, persistence across a JupyterLab restart, offline execution with the
+  network disabled, and Android Chrome over the private LAN.
+
+> 📘 Full implementation and evidence record: [docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md](docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md).
+
 ## Android companion app (APK)
 
 A native Android client (Kotlin + Jetpack Compose + Material 3 + Media3 ExoPlayer)
@@ -446,6 +544,7 @@ This project ships with its own test evidence:
 | [COURSERA_IBM_CERTIFICATE_REPORT.md](COURSERA_IBM_CERTIFICATE_REPORT.md) | End-to-end certificate download, audit and Jellyfin verification |
 | [COURSERA_COMPLETENESS_REPORT.md](COURSERA_COMPLETENESS_REPORT.md) | What the completeness audit checks |
 | [COURSERA_SUBTITLE_QUALITY_REPORT.md](COURSERA_SUBTITLE_QUALITY_REPORT.md) | Subtitle alignment quality evidence |
+| [docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md](docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md) | Offline JupyterLab deployment, configuration and verification evidence |
 | [docs/engineering](docs/engineering) | Decisions, known issues, testing evidence, task state |
 
 ## Roadmap
@@ -454,6 +553,7 @@ This project ships with its own test evidence:
 - [x] Android companion app (APK): offline sync, playback, progress round-trip
 - [x] LAN full-speed parallel downloads in the Android app
 - [x] Android full-screen video playback (landscape, edge-to-edge, no letterbox bars)
+- [x] Offline JupyterLab labs with Launch Lab, persistent edits and preinstalled datasets
 - [ ] Web-browser support for device-key challenges (today only the app can sign)
 - [ ] Dark mode and keyboard-only navigation
 - [ ] Playlist-style continuous playback

@@ -29,6 +29,10 @@ class LabApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         support.reset_database()
+        from app import config
+
+        cls.token_file = config.DATA_DIR / 'labs-token'
+        cls.token_file.write_text('test-token', encoding='utf-8')
         cls.root = Path(tempfile.mkdtemp(prefix='lab-api-lib-'))
         course = make_course(cls.root)
         handout = course / '02@advanced' / '01@handout' / '01@handout'
@@ -55,21 +59,39 @@ class LabApiTests(unittest.TestCase):
 
     def test_lab_info_endpoint(self):
         client = self._client()
-        with patch('app.api.routes_labs._docker_available', return_value=False):
+        with patch('app.api.routes_labs._jupyter_available', return_value=True):
             r = client.get(f'/api/labs/lesson/{self.lesson_id}')
         self.assertEqual(r.status_code, 200)
         body = r.json()
         self.assertEqual(body['notebook'], 'demo.ipynb')
         self.assertIn('lab/data.csv', body['assets'])
         self.assertEqual(body['missing'], [])
-        self.assertEqual(body['environment'], 'docker-unavailable')
+        self.assertEqual(body['environment'], 'ready')
 
-    def test_start_returns_503_when_docker_unavailable(self):
+    def test_lab_info_reports_unavailable_service(self):
         client = self._client()
-        with patch('app.api.routes_labs._docker_available', return_value=False):
+        with patch('app.api.routes_labs._jupyter_available', return_value=False):
+            r = client.get(f'/api/labs/lesson/{self.lesson_id}')
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(body['environment'], 'jupyter-unavailable')
+        self.assertIn('not reachable', body['reason'])
+
+    def test_start_returns_503_when_jupyter_unavailable(self):
+        client = self._client()
+        with patch('app.api.routes_labs._jupyter_available', return_value=False):
             r = client.post(f'/api/labs/lesson/{self.lesson_id}/start')
         self.assertEqual(r.status_code, 503)
-        self.assertIn('Docker', r.json()['detail'])
+        self.assertIn('JupyterLab', r.json()['detail'])
+
+    def test_start_returns_tokenized_url(self):
+        client = self._client()
+        with patch('app.api.routes_labs._jupyter_available', return_value=True):
+            r = client.post(f'/api/labs/lesson/{self.lesson_id}/start')
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertIn('demo.ipynb', body['notebook'])
+        self.assertIn('token=test-token', body['url'])
 
     def test_lesson_without_notebook_returns_404(self):
         with support.session() as db:

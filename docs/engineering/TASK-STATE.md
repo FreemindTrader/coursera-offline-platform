@@ -1270,3 +1270,90 @@ Verification executed:
 
 Git state: branch `main`, implementation committed as `431289b` and pushed to
 `origin/main`.
+
+## 2026-12-18 — Project Ian: NAS deployment and integration verification
+
+Completion state: `INTEGRATION VERIFIED` on the NAS (`dgnas`, `10.86.12.88`).
+Full deployment record and evidence: `docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md`.
+
+Starting state: local repo `main` @ `84c16c7`, clean and synced with
+`origin/main`; NAS checkout was pre-Jupyter at the same baseline. SOP-000/001/002/
+004/005/010 and governance docs were read before work.
+
+Deployment target discovered and verified:
+- Host `dgnas` (`10.86.12.88`), Synology; SSH key auth as `tonyfreemind`; Docker
+  Engine 24.0.2; Docker Compose v2.20.1-6047-g6817716.
+- Docker daemon requires `sudo` on the NAS (socket `root:root`, no `docker`
+  group). Access was used from the owner-provided NAS credential file without
+  printing the secret; no credentials are stored in the repository or docs.
+- NAS source: `/volume1/docker/00-Docker/coursera-offline/src`. Persistent
+  storage: `appdata/` (`platform.db`, `labs/`, `labs-token`), `library/` (courses,
+  untouched), `lab-requirements/` (read-only overlay), `labs.env` (mode 600).
+
+Integration defects found and corrected during deployment:
+1. JupyterLab previously listened on `127.0.0.1` inside the container with
+   `allow_remote_access=False`, so Docker's published port could not work.
+   Changed to `0.0.0.0` / `allow_remote_access=True` with token auth, host bind
+   controlled by `LABS_BIND_HOST`.
+2. The labs Compose file shared the platform's default project name (`docker`),
+   risking `--remove-orphans` removing the platform container. Added
+   `name: coursera-labs` and a distinct network.
+3. The original design had the backend container invoke `docker compose`; the
+   platform container has no Docker CLI/socket, so `start` returned 503.
+   Replaced with an always-on tokenized JupyterLab service sharing the token via
+   `/data/app/labs-token`; the backend only checks `/api/status` and builds the
+   tokenized URL. No Docker socket is mounted anywhere.
+4. `internal: true` network prevented Docker from publishing port 8888. Changed
+   the labs network to an isolated bridge; exposure is restricted by
+   `LABS_BIND_HOST=10.86.12.88` and token authentication.
+5. The base image lacked scientific packages and the AIF360 German Credit raw
+   dataset. Added `Dockerfile.labs` that preinstalls `aif360==0.6.1` at build
+   time and bakes the German Credit files into `aif360/data/raw/german/`.
+6. Synology bind-mount ACLs made extracted lab directories unwritable by UID
+   1000 despite host mode `777` appearing as `555` in the container. Fixed
+   ownership (`1000:100`) and added `OFFLINE_PLATFORM_LABS_OWNER` so future
+   rescans re-apply the owner. Verified after `POST /api/library/rescan`.
+
+Verification executed on the NAS (details in the implementation doc):
+- Compose render/validation: PASS for both stacks.
+- Containers: `coursera-offline-platform` (`coursera-offline-platform:latest`,
+  `0.0.0.0:8484->8000/tcp`) healthy; `coursera-jupyterlab`
+  (`coursera-jupyterlab-labs:local`, `10.86.12.88:8888->8888/tcp`) healthy.
+- Auth: authenticated `/api/status` 200; unauthenticated `/api/status` HTTP 403.
+- Rescan: `POST /api/library/rescan` 5.61 s, 100 courses / 450 modules / 5937
+  lessons / 7810 resources, no errors; 30 notebook labs extracted; lab files
+  stayed owned by `jovyan:users`.
+- Launch: `GET /api/labs/lesson/1150` → `ready`, `AIF360-tutorial.ipynb`,
+  `missing=0`; `POST .../start` → 200 tokenized URL (redacted); notebook content
+  API returned 12 cells.
+- Kernel: real kernel executed `sys.version`, `os.getcwd()`, `2 + 2 == 4`,
+  printed `Jupyter execution verified`; session cwd
+  `/home/jovyan/work/310f066d236f3c5c`.
+- Real notebook: AIF360 imports, `GermanDataset`, metric and `Reweighing` cells
+  passed (notebook's runtime `pip install` cell skipped by design).
+- Dataset: loaded from preinstalled `aif360/data/raw/german/`.
+- Persistence: test notebook created in `appdata/labs/310f066d236f3c5c/`,
+  survived a JupyterLab container restart with content intact and editable.
+- Offline: PASS in two controlled tests — kernel with non-loopback
+  `socket.connect` blocked, and a one-off `docker run --network none` container
+  running the real AIF360 computation (`NO_NETWORK_RESULT (700, 57) -0.147765 0.0`,
+  exit 0).
+- Android browser: PASS on AVD `coursera_test` Chrome over the private LAN —
+  opened platform lesson 1150, tapped Launch Lab, JupyterLab authenticated and
+  rendered the notebook; opened/edited the persistence notebook, ran
+  `print(6*7)` → `42` (execution count 2), saved, force-stopped Chrome, reopened
+  and confirmed the edited notebook listed and opened. Emulator only, not
+  physical hardware.
+- Regression: backend `Ran 134 tests ... OK`; frontend 5 files / 24 tests passed;
+  `npm run build` exit 0; `git diff --check` exit 0; live NAS checks passed for
+  health, library (96 courses), course detail, resources, video Range 206,
+  subtitles WebVTT, reading HTML, progress, labs, SPA routes.
+
+Residual limitations:
+- Other courses may need additional Python packages or datasets pre-provisioned
+  in the image/overlay; no runtime network installation is used.
+- Notebook cells that require runtime internet still fail offline by design.
+- External `ungradedLab` items without a ZIP supplement are not covered.
+- Android was verified on an emulator; JupyterLab mobile layout is cramped.
+- Changes beyond `84c16c7` are deployed and verified on the NAS but remain
+  uncommitted locally pending explicit Git authorization (per SOP-010).

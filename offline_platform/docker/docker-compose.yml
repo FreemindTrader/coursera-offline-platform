@@ -27,6 +27,12 @@ services:
       # paired-device session token (Authorization: Device <token>). LAN clients
       # bypass while OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST defaults to 1.
       OFFLINE_PLATFORM_DEVICE_AUTH: "1"
+      # JupyterLab launch URL and shared token file. The backend never invokes
+      # Docker; the always-on labs stack reads the same token from the NAS.
+      OFFLINE_PLATFORM_LABS_URL: "${OFFLINE_PLATFORM_LABS_URL:-http://10.86.12.88:8888}"
+      OFFLINE_PLATFORM_LABS_TOKEN_FILE: /data/app/labs-token
+      # Extracted labs are chowned to the JupyterLab user so rescans keep them writable.
+      OFFLINE_PLATFORM_LABS_OWNER: "1000:100"
     volumes:
       # Course archive (Archive/, Jellyfin/ media) — persistent NAS storage.
       - /volume1/docker/00-Docker/coursera-offline/library:/data/library

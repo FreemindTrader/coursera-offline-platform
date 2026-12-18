@@ -1,0 +1,16 @@
+# JupyterLab image for offline Coursera labs.
+#
+# Build from offline_platform/ with:
+#   docker build -f docker/Dockerfile.labs -t coursera-jupyterlab-labs:local ..
+#
+# Dependencies are installed at IMAGE BUILD time; no runtime download is needed.
+FROM jupyter/base-notebook:python-3.11
+
+USER root
+RUN pip install --no-cache-dir --no-input aif360==0.6.1 \
+    && python -c "import aif360, numpy, pandas, sklearn; print('lab dependencies OK')"
+
+# AIF360 does not bundle raw datasets. Fetch the German Credit files at build
+# time so notebook execution needs no internet at runtime.
+RUN python -c "import aif360, os, urllib.request; d=os.path.normpath(os.path.join(os.path.dirname(aif360.__file__), 'data', 'raw', 'german')); os.makedirs(d, exist_ok=True); base='https://archive.ics.uci.edu/ml/machine-learning-databases/statlog/german/'; [urllib.request.urlretrieve(base+n, os.path.join(d, n)) for n in ('german.data', 'german.doc')]; print('german dataset OK', d)"
+USER ${NB_UID}

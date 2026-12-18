@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -44,6 +45,29 @@ def lab_key(item_dir: Path, archive_name: str) -> str:
 
 def lab_root() -> Path:
     return config.DATA_DIR / 'labs'
+
+
+def _apply_owner(target: Path) -> None:
+    """Best-effort chown of an extracted lab to a numeric UID:GID.
+
+    Needed on NAS bind mounts where the platform runs as root but JupyterLab
+    runs as a non-root user (typically 1000:100). Unset or non-root hosts
+    simply skip this step.
+    """
+    owner = os.environ.get('OFFLINE_PLATFORM_LABS_OWNER', '').strip()
+    if ':' not in owner:
+        return
+    uid_text, gid_text = owner.split(':', 1)
+    try:
+        uid, gid = int(uid_text), int(gid_text)
+    except ValueError:
+        return
+    try:
+        os.chown(target, uid, gid)
+        for entry in target.rglob('*'):
+            os.chown(entry, uid, gid)
+    except OSError:
+        pass
 
 
 def _safe_member_path(target: Path, name: str) -> Path | None:
@@ -146,6 +170,7 @@ def extract_labs(item_dir: Path | None) -> list[LabData]:
             )
         except OSError:
             pass
+        _apply_owner(target)
         extracted.append(
             LabData(
                 directory=target,
