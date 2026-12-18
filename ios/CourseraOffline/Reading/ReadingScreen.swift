@@ -44,6 +44,7 @@ struct ReadingScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .foregroundStyle(AppTheme.onBackground)
     }
+}
 
 enum ReadingState {
     case loading
