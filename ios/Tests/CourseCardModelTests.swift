@@ -11,8 +11,9 @@ final class CourseCardModelTests: XCTestCase {
 
     private func summary(_ slug: String, id: Int = 1, completed: Int = 0,
                          lessons: Int = 10, progress: Double = 0.0) -> CourseSummaryOut {
-        CourseSummaryOut(id: id, slug: slug, title: slug, completedCount: completed,
-                         lessonCount: lessons, progressPercent: progress)
+        CourseSummaryOut(id: id, slug: slug, title: slug,
+                         lessonCount: lessons, completedCount: completed,
+                         progressPercent: progress)
     }
 
     private func job(_ id: Int, _ slug: String, _ status: String,
@@ -26,20 +27,20 @@ final class CourseCardModelTests: XCTestCase {
             courses: [summary("a", completed: 3, lessons: 10, progress: 30.0)],
             jobs: [])
         XCTAssertEqual(cards.enrolledCards.first?.state, .inProgress)
-        XCTAssertEqual(cards.enrolledCards.map(stateLabel), ["Downloaded"])
+        XCTAssertEqual(cards.enrolledCards.map { stateLabel($0) }, ["Downloaded"])
     }
 
     func testEnrolledCourseFullyCompletedMapsToCompleted() {
         let cards = CourseCardModel.buildCourseCards(
-            [enrolled("a")],
-            [summary("a", completed: 10, lessons: 10, progress: 100.0)], [])
+            enrolled: [enrolled("a")],
+            courses: [summary("a", completed: 10, lessons: 10, progress: 100.0)], jobs: [])
         XCTAssertEqual(cards.enrolledCards.first?.state, .completed)
     }
 
     func testEnrolledCourseWithActiveJobIsDownloading() {
         let cards = CourseCardModel.buildCourseCards(
-            [enrolled("a")], [],
-            [job(1, "a", "running", progress: 42.0), job(2, "a", "failed")])
+            enrolled: [enrolled("a")], courses: [],
+            jobs: [job(1, "a", "running", progress: 42.0), job(2, "a", "failed")])
         let card = cards.enrolledCards.first
         XCTAssertEqual(card?.state, .downloading)
         XCTAssertEqual(card?.downloadProgress ?? -1, 42.0, accuracy: 0.001)
@@ -52,19 +53,20 @@ final class CourseCardModelTests: XCTestCase {
         ]
         for (status, expected) in expectations {
             let cards = CourseCardModel.buildCourseCards(
-                [enrolled("a")], [], [job(1, "a", status)])
+                enrolled: [enrolled("a")], courses: [], jobs: [job(1, "a", status)])
             XCTAssertEqual(cards.enrolledCards.first?.state, expected, status)
         }
     }
 
     func testEnrolledCourseWithoutLibraryOrJobIsAvailable() {
-        let cards = CourseCardModel.buildCourseCards([enrolled("a")], [], [])
+        let cards = CourseCardModel.buildCourseCards(enrolled: [enrolled("a")], courses: [], jobs: [])
         XCTAssertEqual(cards.enrolledCards.first?.state, .available)
     }
 
     func testLocalOnlyCardsExcludeEnrolledCourses() {
         let cards = CourseCardModel.buildCourseCards(
-            [enrolled("a")], [summary("a", id: 1), summary("b", id: 2)], [])
+            enrolled: [enrolled("a")],
+            courses: [summary("a", id: 1), summary("b", id: 2)], jobs: [])
         XCTAssertEqual(cards.enrolledCards.first?.localCourseId, 1)
         XCTAssertEqual(cards.localOnlyCards.map(\.slug), ["b"])
     }
