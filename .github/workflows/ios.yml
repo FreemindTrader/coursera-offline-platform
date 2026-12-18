@@ -28,8 +28,9 @@ jobs:
 
       - name: Select Xcode
         run: |
-          ls /Applications | grep Xcode || true
-          sudo xcode-select -s /Applications/Xcode_16.app 2>/dev/null || sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
 
       - name: Install XcodeGen
         run: brew install xcodegen
