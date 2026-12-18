@@ -1412,8 +1412,9 @@ Residual limitations / next actions:
 ## 2026-12-18 — Current Learning + Available to Download dashboard
 
 Status: `TEST VERIFIED` (automated suites + build + local visual verification).
-NAS deployment: `BLOCKED` — deployment authorization was not given for this
-slice and SOP-010 requires explicit authorization; not deployed.
+Committed as `4cb13d0` and pushed to `origin/main`; NAS deployment is `BLOCKED` —
+deployment authorization was not given for this slice and SOP-010 requires
+explicit authorization; not deployed.
 Details: `docs/engineering/CURRENT-LEARNING-IMPLEMENTATION.md`.
 
 Starting state: branch `main`, HEAD `193b4ee`, clean working tree after the quiz

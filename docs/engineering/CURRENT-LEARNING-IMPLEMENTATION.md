@@ -4,6 +4,7 @@ Date: 2026-12-18
 Repository: `offline_platform` inside `FreemindTrader/coursera-offline-platform`
 Branch: `main`
 Starting commit: `193b4ee` (`feat: parse, store and play offline Coursera quizzes`)
+Implementation commit: `4cb13d0` (`feat: add Current Learning and Available to Download dashboard`)
 Completion state: `TEST VERIFIED` + local visual verification; NAS deployment
 `BLOCKED` (SOP-010 requires separate deployment authorization and none was given
 for this slice).
