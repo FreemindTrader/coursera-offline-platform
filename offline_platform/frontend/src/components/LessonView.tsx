@@ -1,6 +1,7 @@
 import type { Lesson } from '../api';
 import { LaunchLab } from './LaunchLab';
 import { AudioLesson, AttachmentLinks, ReadingLesson, UnavailableMedia, VideoLesson } from './players';
+import { QuizView } from './QuizView';
 import { TypeBadge } from './ui';
 
 type Props = {
@@ -55,7 +56,9 @@ export function LessonView({ lesson, courseId, onSavePosition, onCompleted, onTo
       <div className="mt-6">
         {notebook ? <div className="mb-4"><LaunchLab lessonId={lesson.id} /></div> : null}
         {lesson.lesson_type === 'quiz' ? (
-          quizPage ? (
+          lesson.has_quiz ? (
+            <QuizView lessonId={lesson.id} />
+          ) : quizPage ? (
             <div>
               <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 Offline practice quiz. Coursera does not expose answer keys, so nothing is graded

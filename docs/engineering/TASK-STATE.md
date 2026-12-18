@@ -1359,3 +1359,52 @@ Residual limitations:
   (`feat: deploy offline Jupyter labs on NAS and document launch flow`) and
   pushed to `origin/main`; the NAS checkout was synced with the same working
   tree at verification time.
+
+## 2026-12-18 — Offline quiz parsing, storage and playback (committed, test verified)
+
+Status: `TEST VERIFIED`. Committed and pushed to `main`; not deployed to the NAS.
+Details: `docs/engineering/QUIZ-IMPLEMENTATION.md`.
+
+Implemented:
+- Normalized quiz tables (`quizzes`, `quiz_questions`, `quiz_options`,
+  `quiz_attempts`) with source path/hash/format version, warnings, local-only
+  answer metadata and attempts; created by `create_all` at startup.
+- `services/quizzes.py` parses real `dl_coursera` quiz HTML (`div.quiz-question`,
+  `div.quiz-prompt`, `ul.quiz-options` radio/checkbox), sanitizes and rewrites
+  local assets through a `__COURSE__` placeholder, validates answers and offers
+  local deterministic grading only when complete local answer metadata exists.
+  Downloaded quizzes are `grading_available=false`, `grading_mode=ungraded`.
+- Importer parses quiz HTML resources during import/rescan; unchanged source
+  preserves quiz id, questions and attempts; changed source rebuilds questions;
+  non-quiz source removes the normalized quiz. Import stats now include
+  `quizzes` and `quiz_questions`.
+- `routes_quizzes.py` API under `/api/quizzes` (lesson quiz fetch, attempt
+  create/resume/retry, draft save, submit with review, history, attempt detail)
+  and `LessonOut.has_quiz`.
+- React `QuizView` integrated into `LessonView` for text, single-choice,
+  multi-choice and unsupported questions with draft save, submit, review,
+  retry, attempt history and explicit ungraded / local-grading messaging. The
+  previous raw-reading fallback remains for lessons without a parsed quiz.
+
+Verification executed:
+- Backend: `python -m unittest discover -s tests -t .` → `Ran 147 tests in
+  6.963s`, `OK` (13 new in `tests/test_quizzes.py`; existing 134 pass).
+- Frontend: `npm test` → 6 files / 32 tests passed (8 new in
+  `QuizView.test.tsx`).
+- Frontend: `npm run build` → `tsc --noEmit && vite build` exit 0.
+- `git diff --check` → exit 0.
+- Isolated real-archive import (temporary DB, archive untouched):
+  `C:\Coursera\Archive\ibm-ai-workflow` → 6 courses / 15 modules / 304 lessons
+  / 549 resources / 9 quizzes / 37 quiz questions / 0 errors; all 9 quiz GETs
+  returned 200 ungraded with no placeholder leaks; submissions stored no score
+  and all review entries were ungraded.
+
+Residual limitations / next actions:
+- Existing deployed backend must be restarted to create the new tables and the
+  library rescanned (`POST /api/library/rescan`) to populate normalized quizzes
+  for previously imported lessons.
+- Downloaded Coursera files contain no official answer keys, thresholds or
+  feedback; nothing is fabricated. Local deterministic grading is labelled as
+  not official.
+- Real math markup is preserved as sanitized text; offline scripts are blocked.
+- NAS deployment awaits execution/verification in the deployment step.

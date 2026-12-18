@@ -59,6 +59,8 @@ def _run_import(db: Session, target: Path, media_root: str | None) -> ImportResu
         modules=stats.modules,
         lessons=stats.lessons,
         resources=stats.resources,
+        quizzes=stats.quizzes,
+        quiz_questions=stats.quiz_questions,
         skipped=stats.skipped,
         errors=stats.errors,
     )

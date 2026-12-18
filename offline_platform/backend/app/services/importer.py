@@ -15,12 +15,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .. import config
-from ..models import Course, Lesson, Module, Resource
-from . import labs
+from ..models import Course, Lesson, Module, Quiz, QuizQuestion, Resource
+from . import labs, quizzes
 from .manifest import (
     CourseManifest,
     ManifestCourse,
@@ -129,6 +129,8 @@ class ImportStats:
     modules: int = 0
     lessons: int = 0
     resources: int = 0
+    quizzes: int = 0
+    quiz_questions: int = 0
     skipped: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
@@ -852,6 +854,41 @@ def import_course_data(session: Session, data: CourseData, stats: ImportStats) -
                     )
                 )
                 stats.resources += 1
+
+            quiz_source = None
+            if lesson_data.lesson_type == 'quiz':
+                quiz_source = next(
+                    (
+                        resource.path
+                        for resource in lesson_data.resources
+                        if resource.kind == 'reading'
+                        and Path(resource.path).suffix.lower() in {'.html', '.htm'}
+                    ),
+                    None,
+                )
+            quiz = None
+            if quiz_source is not None:
+                quiz = quizzes.import_quiz_for_lesson(
+                    session,
+                    lesson.id,
+                    Path(quiz_source),
+                    data.local_dir,
+                    fallback_title=lesson_data.title,
+                )
+            if quiz is not None:
+                stats.quizzes += 1
+                stats.quiz_questions += int(
+                    session.scalar(
+                        select(func.count())
+                        .select_from(QuizQuestion)
+                        .where(QuizQuestion.quiz_id == quiz.id)
+                    )
+                    or 0
+                )
+            else:
+                stale = session.scalar(select(Quiz).where(Quiz.lesson_id == lesson.id))
+                if stale is not None:
+                    session.delete(stale)
 
         for lesson in existing_lessons:
             if id(lesson) in matched:

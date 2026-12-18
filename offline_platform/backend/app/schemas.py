@@ -45,6 +45,7 @@ class LessonOut(BaseModel):
     duration: float | None
     available: bool
     has_subtitles: bool = False
+    has_quiz: bool = False
     progress: ProgressOut = Field(default_factory=ProgressOut)
     resources: list[ResourceOut] = Field(default_factory=list)
 
@@ -141,6 +142,8 @@ class ImportResultOut(BaseModel):
     modules: int = 0
     lessons: int = 0
     resources: int = 0
+    quizzes: int = 0
+    quiz_questions: int = 0
     skipped: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
 
@@ -252,3 +255,86 @@ class CourseraInspectOut(BaseModel):
     photo_url: str | None = None
     partner_name: str | None = None
     courses: list[CourseraCourseOut] = Field(default_factory=list)
+
+
+class QuizOptionOut(BaseModel):
+    key: str
+    text_html: str
+
+
+class QuizQuestionOut(BaseModel):
+    key: str
+    source_id: str = ''
+    position: int
+    question_type: str
+    prompt_html: str
+    options: list[QuizOptionOut] = Field(default_factory=list)
+    points: float = 1.0
+
+
+class QuizSummaryOut(BaseModel):
+    id: int
+    lesson_id: int
+    module_id: int
+    course_id: int
+    title: str
+    question_count: int = 0
+    grading_available: bool = False
+    grading_mode: str = 'ungraded'
+
+
+class QuizOut(QuizSummaryOut):
+    description_html: str = ''
+    warnings: list[str] = Field(default_factory=list)
+    source_format: str = 'dl_coursera-html-v1'
+    format_version: str = 'quiz-v1'
+    source_file: str = ''
+    questions: list[QuizQuestionOut] = Field(default_factory=list)
+
+
+class QuizAnswersIn(BaseModel):
+    user: str = 'local'
+    answers: dict[str, str | list[str]] = Field(default_factory=dict)
+
+
+class QuizAttemptCreateIn(BaseModel):
+    user: str = 'local'
+    retry: bool = False
+
+
+class QuizAttemptRetryIn(BaseModel):
+    user: str = 'local'
+
+
+class QuizAttemptSubmitIn(BaseModel):
+    user: str = 'local'
+    answers: dict[str, str | list[str]] | None = None
+
+
+class QuizReviewOut(BaseModel):
+    question_key: str
+    position: int
+    question_type: str
+    answer: str | list[str] | None = None
+    earned: float | None = None
+    points: float = 1.0
+    correct: bool | None = None
+    graded: bool = False
+    correct_options: list[str] | None = None
+    accepted_answers: list[str] | None = None
+    explanation_html: str = ''
+
+
+class QuizAttemptOut(BaseModel):
+    id: int
+    quiz_id: int
+    user_key: str
+    status: str
+    answers: dict[str, str | list[str]] = Field(default_factory=dict)
+    score: float | None = None
+    max_score: float | None = None
+    graded: bool = False
+    started_at: dt.datetime
+    submitted_at: dt.datetime | None = None
+    updated_at: dt.datetime
+    review: list[QuizReviewOut] | None = None

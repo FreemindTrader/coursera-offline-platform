@@ -33,8 +33,72 @@ export type Lesson = {
   duration: number | null;
   available: boolean;
   has_subtitles: boolean;
+  has_quiz?: boolean;
   progress: Progress;
   resources: Resource[];
+};
+
+export type QuizOption = {
+  key: string;
+  text_html: string;
+};
+
+export type QuizQuestion = {
+  key: string;
+  source_id: string;
+  position: number;
+  question_type: string;
+  prompt_html: string;
+  options: QuizOption[];
+  points: number;
+};
+
+export type Quiz = {
+  id: number;
+  lesson_id: number;
+  module_id: number;
+  course_id: number;
+  title: string;
+  question_count: number;
+  grading_available: boolean;
+  grading_mode: string;
+  description_html: string;
+  warnings: string[];
+  source_format: string;
+  format_version: string;
+  source_file: string;
+  questions: QuizQuestion[];
+};
+
+export type QuizAnswerValue = string | string[];
+
+export type QuizReview = {
+  question_key: string;
+  position: number;
+  question_type: string;
+  answer: QuizAnswerValue | null;
+  earned: number | null;
+  points: number;
+  correct: boolean | null;
+  graded: boolean;
+  correct_options: string[] | null;
+  accepted_answers: string[] | null;
+  explanation_html: string;
+};
+
+export type QuizAttempt = {
+  id: number;
+  quiz_id: number;
+  user_key: string;
+  status: string;
+  answers: Record<string, QuizAnswerValue>;
+  score: number | null;
+  max_score: number | null;
+  graded: boolean;
+  started_at: string;
+  submitted_at: string | null;
+  updated_at: string;
+  review: QuizReview[] | null;
 };
 
 export type LabInfo = {
@@ -101,6 +165,8 @@ export type ImportResult = {
   modules: number;
   lessons: number;
   resources: number;
+  quizzes?: number;
+  quiz_questions?: number;
   skipped: string[];
   errors: string[];
 };
@@ -197,6 +263,35 @@ export function fetchLab(lessonId: number): Promise<LabInfo> {
 
 export function startLab(lessonId: number): Promise<LabLaunch> {
   return apiSend(`/api/labs/lesson/${lessonId}/start`, 'POST');
+}
+
+export function fetchQuizForLesson(lessonId: number): Promise<Quiz> {
+  return apiGet(`/api/quizzes/lesson/${lessonId}`);
+}
+
+export function fetchQuizAttempts(quizId: number, user = 'local'): Promise<QuizAttempt[]> {
+  return apiGet(`/api/quizzes/${quizId}/attempts?user=${encodeURIComponent(user)}`);
+}
+
+export function createQuizAttempt(
+  quizId: number,
+  body: { user?: string; retry?: boolean },
+): Promise<QuizAttempt> {
+  return apiSend(`/api/quizzes/${quizId}/attempts`, 'POST', body);
+}
+
+export function saveQuizAnswers(
+  attemptId: number,
+  body: { user?: string; answers: Record<string, QuizAnswerValue> },
+): Promise<QuizAttempt> {
+  return apiSend(`/api/quizzes/attempts/${attemptId}/answers`, 'PUT', body);
+}
+
+export function submitQuizAttempt(
+  attemptId: number,
+  body: { user?: string; answers?: Record<string, QuizAnswerValue> },
+): Promise<QuizAttempt> {
+  return apiSend(`/api/quizzes/attempts/${attemptId}/submit`, 'POST', body);
 }
 
 export function rescanLibrary(): Promise<ImportResult> {

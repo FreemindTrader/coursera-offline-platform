@@ -103,6 +103,120 @@ class Lesson(Base):
     progress: Mapped['LessonProgress | None'] = relationship(
         back_populates='lesson', cascade='all, delete-orphan', uselist=False
     )
+    quiz: Mapped['Quiz | None'] = relationship(
+        back_populates='lesson', cascade='all, delete-orphan', uselist=False
+    )
+
+
+class Quiz(Base):
+    """A normalized offline quiz parsed from a downloaded dl_coursera quiz page.
+
+    Raw quiz HTML remains on disk at ``source_path`` for traceability; this row and its
+    questions hold the versioned normalized representation. ``grading_available`` is only
+    true when local answer metadata exists for every question; downloaded Coursera quiz
+    pages never contain official answer keys.
+    """
+
+    __tablename__ = 'quizzes'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lesson_id: Mapped[int] = mapped_column(
+        ForeignKey('lessons.id', ondelete='CASCADE'), unique=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(700), default='')
+    description_html: Mapped[str] = mapped_column(Text, default='')
+    source_path: Mapped[str] = mapped_column(Text, default='')
+    source_format: Mapped[str] = mapped_column(String(64), default='dl_coursera-html-v1')
+    format_version: Mapped[str] = mapped_column(String(24), default='quiz-v1')
+    source_hash: Mapped[str] = mapped_column(String(64), default='')
+    grading_available: Mapped[bool] = mapped_column(Boolean, default=False)
+    grading_mode: Mapped[str] = mapped_column(String(24), default='ungraded')
+    warnings_json: Mapped[str] = mapped_column(Text, default='[]')
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_utcnow)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime, default=_utcnow, onupdate=_utcnow
+    )
+
+    lesson: Mapped[Lesson] = relationship(back_populates='quiz')
+    questions: Mapped[list['QuizQuestion']] = relationship(
+        back_populates='quiz',
+        cascade='all, delete-orphan',
+        order_by='QuizQuestion.position',
+    )
+    attempts: Mapped[list['QuizAttempt']] = relationship(
+        back_populates='quiz', cascade='all, delete-orphan'
+    )
+
+
+class QuizQuestion(Base):
+    __tablename__ = 'quiz_questions'
+    __table_args__ = (
+        UniqueConstraint('quiz_id', 'question_key', name='uq_quiz_question_key'),
+        UniqueConstraint('quiz_id', 'position', name='uq_quiz_question_position'),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    quiz_id: Mapped[int] = mapped_column(
+        ForeignKey('quizzes.id', ondelete='CASCADE'), index=True
+    )
+    question_key: Mapped[str] = mapped_column(String(160), default='')
+    source_id: Mapped[str] = mapped_column(String(160), default='')
+    position: Mapped[int] = mapped_column(Integer, default=1)
+    question_type: Mapped[str] = mapped_column(String(32), default='text')
+    prompt_html: Mapped[str] = mapped_column(Text, default='')
+    points: Mapped[float] = mapped_column(Float, default=1.0)
+    # Local answer metadata only. Imported Coursera quiz HTML never provides these.
+    correct_options_json: Mapped[str] = mapped_column(Text, default='[]')
+    accepted_answers_json: Mapped[str] = mapped_column(Text, default='[]')
+    numeric_tolerance: Mapped[float | None] = mapped_column(Float, nullable=True)
+    explanation_html: Mapped[str] = mapped_column(Text, default='')
+
+    quiz: Mapped[Quiz] = relationship(back_populates='questions')
+    options: Mapped[list['QuizOption']] = relationship(
+        back_populates='question',
+        cascade='all, delete-orphan',
+        order_by='QuizOption.position',
+    )
+
+
+class QuizOption(Base):
+    __tablename__ = 'quiz_options'
+    __table_args__ = (
+        UniqueConstraint('question_id', 'option_key', name='uq_quiz_option_key'),
+        UniqueConstraint('question_id', 'position', name='uq_quiz_option_position'),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    question_id: Mapped[int] = mapped_column(
+        ForeignKey('quiz_questions.id', ondelete='CASCADE'), index=True
+    )
+    option_key: Mapped[str] = mapped_column(String(64), default='')
+    position: Mapped[int] = mapped_column(Integer, default=1)
+    text_html: Mapped[str] = mapped_column(Text, default='')
+
+    question: Mapped[QuizQuestion] = relationship(back_populates='options')
+
+
+class QuizAttempt(Base):
+    __tablename__ = 'quiz_attempts'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    quiz_id: Mapped[int] = mapped_column(
+        ForeignKey('quizzes.id', ondelete='CASCADE'), index=True
+    )
+    user_key: Mapped[str] = mapped_column(String(120), default='local', index=True)
+    status: Mapped[str] = mapped_column(String(24), default='in_progress')
+    answers_json: Mapped[str] = mapped_column(Text, default='{}')
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    graded: Mapped[bool] = mapped_column(Boolean, default=False)
+    started_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_utcnow)
+    submitted_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime, default=_utcnow, onupdate=_utcnow
+    )
+
+    quiz: Mapped[Quiz] = relationship(back_populates='attempts')
 
 
 class Resource(Base):

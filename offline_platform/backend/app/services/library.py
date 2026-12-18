@@ -6,7 +6,7 @@ from pathlib import Path
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from ..models import Course, CourseState, Lesson, LessonProgress, Module, Resource
+from ..models import Course, CourseState, Lesson, LessonProgress, Module, Quiz, Resource
 from ..schemas import (
     CourseDetailOut,
     CourseSummaryOut,
@@ -163,6 +163,9 @@ def get_course(session: Session, course_id: int) -> Course | None:
             selectinload(Course.modules)
             .selectinload(Module.lessons)
             .selectinload(Lesson.progress),
+            selectinload(Course.modules)
+            .selectinload(Module.lessons)
+            .selectinload(Lesson.quiz),
             selectinload(Course.state),
         )
     )
@@ -181,6 +184,7 @@ def lesson_out(lesson: Lesson) -> LessonOut:
         duration=lesson.duration,
         available=lesson.available,
         has_subtitles=has_subtitles,
+        has_quiz=lesson.quiz is not None,
         progress=ProgressOut(
             completed=bool(progress.completed) if progress else False,
             position_seconds=float(progress.position_seconds) if progress else 0.0,
@@ -254,6 +258,7 @@ def get_lesson(session: Session, lesson_id: int) -> Lesson | None:
             selectinload(Lesson.resources),
             selectinload(Lesson.progress),
             selectinload(Lesson.module),
+            selectinload(Lesson.quiz),
         )
     )
 

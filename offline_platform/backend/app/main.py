@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .api import health, routes_auth, routes_coursera, routes_device, routes_downloads, routes_labs, routes_library, routes_media, routes_progress, routes_settings
+from .api import health, routes_auth, routes_coursera, routes_device, routes_downloads, routes_labs, routes_library, routes_media, routes_progress, routes_quizzes, routes_settings
 from .api.routes_device import device_auth_guard
 from .database import SessionLocal, init_db
 from .models import Course
@@ -85,6 +85,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_library.router, dependencies=guard)
     app.include_router(routes_media.router, dependencies=guard)
     app.include_router(routes_labs.router, dependencies=guard)
+    app.include_router(routes_quizzes.router, dependencies=guard)
     app.include_router(routes_progress.router, dependencies=guard)
     app.include_router(routes_settings.router, dependencies=guard)
     app.include_router(routes_downloads.router, dependencies=guard)
