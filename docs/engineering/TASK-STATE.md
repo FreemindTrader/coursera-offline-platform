@@ -1210,3 +1210,63 @@ was kept at its original version (real cover photo) after a fresh capture was
 rejected for showing a placeholder card.
 
 State: `INTEGRATION VERIFIED`. Committed and pushed to GitHub `main`.
+
+## 2026-12-18 — Project Ian: Coursera Jupyter labs (Phase 1 investigation)
+
+Full evidence report: `docs/engineering/COURSERA-JUPYTER-LABS-INVESTIGATION.md`.
+Repo `main` @ `4e5b3e4`, working tree clean before the report; no production code
+changed and nothing committed for this phase.
+
+Current objective: assess feasibility of fully offline Jupyter labs across five
+phases. Classification: SOP-000/001/002 v1.0 read first.
+
+Phase 1 state: `INVESTIGATING` -> blocked premise, awaiting owner decision.
+Key source-verified/runtime-verified findings:
+- Neither codebase downloads notebooks. The bundled and legacy downloaders
+  explicitly skip `notebook`/`ungradedLab` items; all lab URL helpers are dead.
+- The archive has 0 `.ipynb` files; notebook mentions are instructions in HTML.
+- Live workspace-launcher probe returned 403; the defined launch endpoint needs POST.
+- Docker is unavailable locally; the NAS has Docker Compose.
+- Reusable: cookie-jar session, generic asset pipeline, skip-with-context records.
+
+Next action: owner chooses scope — see the report's "Options for owner decision"
+section. Phases 2-5 are `BLOCKED` until that choice resolves the acquisition gap.
+Tests: `NOT APPLICABLE (investigation only)`.
+
+## 2026-12-18 — Project Ian: Jupyter labs implementation slice (Phases 2-4)
+
+Owner feedback resolved the acquisition gap: notebooks are already present inside
+ZIP supplements downloaded by the existing pipeline. Full report:
+`docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md`.
+
+Completion state: `TEST VERIFIED` for code, extraction and synthetic API checks.
+Docker/JupyterLab startup, notebook execution, edit persistence on the NAS and
+Android browser access remain `UNVERIFIED` locally (no Docker on this workstation).
+
+Implemented:
+- `services/labs.py`: extracts notebook-bearing ZIPs into `DATA_DIR/labs/<hash>/`,
+  preserves relative paths, rejects traversal and macOS stubs, records assets and
+  missing references in `lab-index.json`, and keeps user edits across rescans.
+- `services/importer.py`: adds `notebook` resources, sets `lesson_type='notebook'`
+  when no primary media exists, and excludes derived notebooks from the archive manifest.
+- `api/routes_labs.py`: `GET /api/labs/lesson/{id}` and
+  `POST /api/labs/lesson/{id}/start`; tokenized loopback launch URL, lab-root
+  validation, and 503 when Docker/compose is unavailable.
+- `docker/docker-compose.labs.yml`: private JupyterLab with token auth, one
+  read-write lesson mount, optional read-only requirements overlay, internal
+  network and no-new-privileges. `LABS_BIND_HOST` controls the bind address;
+  default is loopback.
+- Frontend: `LaunchLab` button on notebook lessons plus `fetchLab`/`startLab`;
+  notebook badge and lesson-type label.
+
+Verification executed:
+- Backend: `python -m unittest discover -s tests -t .` -> `Ran 132 tests`, `OK`.
+- Frontend: `npm test` -> 5 files, 24 tests passed; `npm run build`
+  (`tsc --noEmit && vite build`) exit 0.
+- Real archive: `AIF360-tutorial.ipynb.zip` -> valid nbformat 4 notebook,
+  34,492 bytes, 12 cells, after macOS stub filtering.
+- Synthetic lab API: `GET` returned notebook/assets with empty missing list;
+  `POST` returned 503 with Docker mocked unavailable.
+
+Git state: branch `main`, base `4e5b3e4`; changes are uncommitted. Commit/push
+requires explicit owner authorization.

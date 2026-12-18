@@ -1,4 +1,5 @@
 import type { Lesson } from '../api';
+import { LaunchLab } from './LaunchLab';
 import { AudioLesson, AttachmentLinks, ReadingLesson, UnavailableMedia, VideoLesson } from './players';
 import { TypeBadge } from './ui';
 
@@ -16,6 +17,7 @@ export function LessonView({ lesson, courseId, onSavePosition, onCompleted, onTo
     ?? lesson.resources.find((resource) => resource.kind === 'reading')
     ?? lesson.resources.find((resource) => resource.kind === 'audio');
   const subtitles = lesson.resources.filter((resource) => resource.kind === 'subtitle');
+  const notebook = lesson.resources.find((resource) => resource.kind === 'notebook');
   const quizPage = lesson.lesson_type === 'quiz'
     && lesson.resources.some((resource) => resource.kind === 'reading');
 
@@ -51,6 +53,7 @@ export function LessonView({ lesson, courseId, onSavePosition, onCompleted, onTo
       <h1 className={`${lesson.group_title ? 'mt-1' : 'mt-3'} text-2xl font-semibold tracking-tight text-slate-900`}>{lesson.title}</h1>
 
       <div className="mt-6">
+        {notebook ? <div className="mb-4"><LaunchLab lessonId={lesson.id} /></div> : null}
         {lesson.lesson_type === 'quiz' ? (
           quizPage ? (
             <div>

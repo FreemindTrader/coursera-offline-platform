@@ -75,3 +75,52 @@ describe('LessonView quiz', () => {
     expect(screen.queryByRole('button', { name: /Mark as complete/ })).toBeNull();
   });
 });
+
+const labLesson: Lesson = {
+  ...quiz,
+  id: 14,
+  title: 'Hands-on Notebook',
+  lesson_type: 'notebook',
+  resources: [
+    {
+      id: 41,
+      kind: 'notebook',
+      name: 'demo.ipynb',
+      language: '',
+      mime: 'application/x-ipynb+json',
+      available: true,
+    },
+  ],
+};
+
+describe('LessonView notebook lab', () => {
+  it('offers Launch Lab for a lesson with a downloaded notebook', () => {
+    render(
+      <LessonView
+        lesson={labLesson}
+        courseId={1}
+        onSavePosition={noop}
+        onCompleted={noop}
+        onToggleComplete={noop}
+        saving={false}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Launch Lab' })).toBeInTheDocument();
+    expect(screen.getByText('Jupyter notebook lab')).toBeInTheDocument();
+  });
+
+  it('does not offer Launch Lab for lessons without notebooks', () => {
+    render(
+      <LessonView
+        lesson={quiz}
+        courseId={1}
+        onSavePosition={noop}
+        onCompleted={noop}
+        onToggleComplete={noop}
+        saving={false}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Launch Lab' })).toBeNull();
+  });
+});

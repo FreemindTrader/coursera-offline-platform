@@ -60,6 +60,7 @@ const typeLabels: Record<string, string> = {
   audio: 'Audio',
   reading: 'Reading',
   quiz: 'Practice quiz',
+  notebook: 'Jupyter lab',
   attachment: 'Attachment',
   unavailable: 'Not downloaded',
 };
@@ -70,6 +71,7 @@ export function TypeBadge({ type }: { type: string }) {
     audio: 'bg-violet-50 text-violet-700',
     reading: 'bg-emerald-50 text-emerald-700',
     quiz: 'bg-amber-50 text-amber-700',
+    notebook: 'bg-indigo-50 text-indigo-700',
     attachment: 'bg-slate-100 text-slate-600',
     unavailable: 'bg-rose-50 text-rose-700',
   };

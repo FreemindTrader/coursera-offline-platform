@@ -37,6 +37,23 @@ export type Lesson = {
   resources: Resource[];
 };
 
+export type LabInfo = {
+  lesson_id: number;
+  notebook_resource_id: number;
+  notebook: string;
+  notebooks: string[];
+  assets: string[];
+  missing: string[];
+  environment: string;
+  reason: string;
+};
+
+export type LabLaunch = {
+  url: string;
+  notebook: string;
+  environment: string;
+};
+
 export type Module = {
   id: number;
   title: string;
@@ -172,6 +189,14 @@ export function fetchCourse(courseId: number | string): Promise<CourseDetail> {
 
 export function fetchLesson(lessonId: number): Promise<Lesson> {
   return apiGet(`/api/library/lessons/${lessonId}`);
+}
+
+export function fetchLab(lessonId: number): Promise<LabInfo> {
+  return apiGet(`/api/labs/lesson/${lessonId}`);
+}
+
+export function startLab(lessonId: number): Promise<LabLaunch> {
+  return apiSend(`/api/labs/lesson/${lessonId}/start`, 'POST');
 }
 
 export function rescanLibrary(): Promise<ImportResult> {

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..models import Course, Lesson, Module, Resource
+from . import labs
 from .manifest import (
     CourseManifest,
     ManifestCourse,
@@ -34,6 +35,7 @@ VIDEO_EXT = {'.mp4', '.mkv', '.webm', '.mov'}
 AUDIO_EXT = {'.mp3', '.m4a', '.wav', '.aac', '.ogg'}
 SUBTITLE_EXT = {'.srt', '.vtt'}
 READING_EXT = {'.html', '.htm'}
+NOTEBOOK_EXT = '.ipynb'
 ATTACHMENT_EXT = {
     '.pdf',
     '.zip',
@@ -272,6 +274,15 @@ def _build_resources(item_dir: Path | None) -> tuple[str, bool, list[ResourceDat
         lesson_type = 'attachment'
     else:
         lesson_type = 'unavailable'
+
+    # Notebooks ship inside ZIP supplements; expand them into persistent lab storage.
+    lab_data = labs.extract_labs(item_dir)
+    for lab in lab_data:
+        resources.append(
+            ResourceData('notebook', str(lab.notebook), mime=MIME_OVERRIDES[NOTEBOOK_EXT])
+        )
+        if lesson_type in {'attachment', 'unavailable'}:
+            lesson_type = 'notebook'
 
     for position, attachment in enumerate(attachments):
         resources.append(
@@ -689,8 +700,12 @@ def build_manifest(data: CourseData) -> CourseManifest:
         for lesson in module.lessons:
             resources = []
             for resource in lesson.resources:
+                # Extracted notebooks live in the platform data dir and have their
+                # own lab-index.json; the archive manifest describes archive files only.
+                if resource.kind == 'notebook':
+                    continue
                 relative = _relative(data.local_dir, resource.path)
-                if not relative:
+                if not relative or relative.startswith('..'):
                     continue
                 resources.append(
                     ManifestResource(
