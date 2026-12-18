@@ -1,5 +1,5 @@
 import Foundation
-import sqlite3
+import SQLite3
 
 /// Minimal thread-safe SQLite wrapper used in place of Room (no third-party
 /// dependencies). Writes post `Database.changeNotification` so UI observers can
