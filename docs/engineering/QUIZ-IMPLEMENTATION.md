@@ -5,9 +5,10 @@ quiz pages are parsed into normalized database rows and played in the React app
 with explicit ungraded messaging. No official answer keys, grading thresholds,
 feedback or attempt history are invented; downloaded quizzes never contain them.
 
-Status: `TEST VERIFIED` (backend suite, frontend suite/build and an isolated
-real-archive import/API run passed). Committed and pushed to `main`; not deployed
-to the NAS.
+Status: `INTEGRATION VERIFIED` — `TEST VERIFIED` locally (backend suite,
+frontend suite/build and an isolated real-archive import/API run passed), then
+deployed to the NAS and verified live on 2026-12-18 (see deployment record in
+`CURRENT-LEARNING-IMPLEMENTATION.md`). Committed and pushed to `main`.
 
 ## Components
 
@@ -86,9 +87,14 @@ local, not official Coursera grading. Partial metadata leaves the quiz ungraded.
 
 ## Deployment notes / limitations
 
-- Not deployed: restarting the existing backend is required to create the new
-  tables, and an existing library must be rescanned (`POST /api/library/rescan`)
-  to populate normalized quiz rows for lessons imported before this slice.
+- Deployed on the NAS on 2026-12-18 together with the Current Learning slice:
+  the existing library was rescanned (`POST /api/library/rescan`) and populated
+  28 normalized quizzes / 133 questions with 0 errors. Live verification:
+  `GET /api/quizzes/lesson/148` returned 200 ungraded with 2 questions, and
+  `/courses/3/learn/148` rendered the ungraded banner, title, answer inputs and
+  self-review actions with no error alerts. Submission was not exercised live to
+  avoid creating a user attempt. Full deployment evidence:
+  `CURRENT-LEARNING-IMPLEMENTATION.md` → "NAS deployment and live verification".
 - Real quiz math markup (for example KaTeX spans) is preserved as sanitized HTML
   text; scripts are intentionally not executed offline.
 - No official Coursera grading, answer keys, thresholds or feedback exist in

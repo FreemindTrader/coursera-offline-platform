@@ -1362,8 +1362,10 @@ Residual limitations:
 
 ## 2026-12-18 — Offline quiz parsing, storage and playback (committed, test verified)
 
-Status: `TEST VERIFIED`. Committed and pushed to `main`; not deployed to the NAS.
-Details: `docs/engineering/QUIZ-IMPLEMENTATION.md`.
+Status: `INTEGRATION VERIFIED` — `TEST VERIFIED` locally, then deployed to the
+NAS with the Current Learning slice and verified live on 2026-12-18 (see final
+section). Committed and pushed to `main`. Earlier status before deployment was
+`TEST VERIFIED`, not deployed. Details: `docs/engineering/QUIZ-IMPLEMENTATION.md`.
 
 Implemented:
 - Normalized quiz tables (`quizzes`, `quiz_questions`, `quiz_options`,
@@ -1411,11 +1413,11 @@ Residual limitations / next actions:
 
 ## 2026-12-18 — Current Learning + Available to Download dashboard
 
-Status: `TEST VERIFIED` (automated suites + build + local visual verification).
-Committed as `4cb13d0` and pushed to `origin/main`; NAS deployment is `BLOCKED` —
-deployment authorization was not given for this slice and SOP-010 requires
-explicit authorization; not deployed.
-Details: `docs/engineering/CURRENT-LEARNING-IMPLEMENTATION.md`.
+Status: `INTEGRATION VERIFIED` — `TEST VERIFIED` locally (automated suites +
+build + local visual verification), then deployed to the NAS and verified live
+on 2026-12-18 with explicit owner authorization (see final section). Committed as
+`4cb13d0` (docs `6a11643`) and pushed to `origin/main`. Details:
+`docs/engineering/CURRENT-LEARNING-IMPLEMENTATION.md`.
 
 Starting state: branch `main`, HEAD `193b4ee`, clean working tree after the quiz
 slice. SOP-000/SOP-010 and repository instruction hierarchy were read before work.
@@ -1463,4 +1465,63 @@ Limitations:
 - Single-user local learning DB; no per-user profile isolation layer exists.
 - Completion is derived from local lesson completion; no separate explicit
   complete-course endpoint was added.
-- Not deployed to the NAS; live NAS verification not executed.
+- Not deployed to the NAS at the time of this section; superseded by the
+  2026-12-18 NAS deployment entry below.
+
+## 2026-12-18 — NAS deployment and live verification (quiz + Current Learning)
+
+Completion state: `INTEGRATION VERIFIED` on the NAS (`dgnas`, `10.86.12.88`).
+Deployment explicitly authorized by the owner for this task (SOP-010); full
+evidence in `docs/engineering/CURRENT-LEARNING-IMPLEMENTATION.md` → "NAS
+deployment and live verification (2026-12-18)".
+
+- Starting state: `main` @ `6a11643`, clean; NAS source was at the older
+  Jupyter-labs baseline. Credentials were read from the owner-designated
+  AiCompanyV5 file without printing or storing the secret in the repo/docs.
+- Pre-deployment backup: online SQLite backup via container Python to persistent
+  `/data/app/backups/platform-20261218-052054.db` (6,234,112 bytes),
+  `integrity_check=ok`. Pre-migration: courses 97, lessons 5,937, course_state 6,
+  lesson_progress 27 (19 completed), resources 7,853, no quiz tables.
+- Source sync: 311 tracked files at HEAD (`git archive` with LF preserved),
+  SHA-256 parity confirmed against committed blobs. NAS `appdata/`, `library/`,
+  `labs.env`, `lab-requirements/` untouched.
+- Rebuild only platform compose project `docker` from
+  `.../src/offline_platform/docker`: `sudo -S /usr/local/bin/docker compose
+  -f docker-compose.yml up -d --build` → exit 0 in 76 s; image
+  `sha256:77170a5eb78703a3e7149ba72abd9039bbaef6172e7bda1ce0d5ee81062d792f`;
+  container `Up (healthy)`.
+- Migration on startup: added `courses.provider` and
+  `course_state.{learning_status,started_at,last_studied_at,paused_at}`; the 6
+  existing rows were backfilled to `in_progress`; no data deleted. Quiz tables
+  created. `POST /api/library/rescan` → 200 in 7.30 s with `quizzes=28`,
+  `quiz_questions=133`, `errors=[]`; health/DB 97 courses / 5,937 lessons / 7,853
+  resources after rescan.
+- Live browser verification (Playwright Edge, 1440×900 and 390×844, live URL, no
+  fixtures): real authenticated enrollment (`authenticated=true`, 19 courses, 53
+  programs); `Available to Download (1)` matches the one not-downloaded course;
+  `Specializations & Certificates (22)` defaults collapsed with storage unset,
+  expands/collapses with persisted state across reload; `Downloaded Courses` 80
+  unique courses (74 Start Learning, 6 Continue Learning); sidebar order Current
+  Learning → My Courses → Active Downloads; `/current-learning` shows 6
+  Continue Learning cards (matching API) and 0 history cards; no overflow and no
+  console/page errors.
+- Lifecycle: course 15 pause → `paused` and moved to history; resume →
+  `in_progress`, history empty, progress/resume lesson unchanged. Quiz lesson 148:
+  API 200 ungraded, 2 questions; UI rendered ungraded banner, title, inputs and
+  submit/save actions with no alerts. Video lesson 146 loaded metadata
+  (548.37 s, 1280×720, readyState 4, 1 track) from the resource endpoint without
+  playing. JupyterLab container stayed healthy and untouched; token-auth status
+  200, `/api/labs/lesson/1150` `ready` (`AIF360-tutorial.ipynb`, `missing=[]`),
+  `POST .../start` returned a running tokenized URL (redacted); persistence
+  notebook still listed.
+- Persistence: `docker restart coursera-offline-platform` → healthy; health, 6
+  course states, 28 lesson_progress rows (19 completed; +1 incomplete 0.0 s row
+  from opening quiz lesson 148 during verification), 28 quizzes / 133 questions,
+  learning current/history, quiz endpoint, lab endpoint, JupyterLab token status
+  and backup file all intact. An independent running download job (id 43,
+  `deploying-and-orchestrating-ai-agents`) was not created or modified by this
+  deployment.
+- AiCompanyV5 updated to point to the single credential file
+  `Infrastructure/SECURITY-CREDENTIALS-dgnas.md` from `Infrastructure/247-8612-DGNAS-ACCESS.md`,
+  `Infrastructure/246-8612-DGNAS-OVERVIEW.md` and a dated update note in
+  `Security/902-9999-SSH-ACCESS.md`; no secret was duplicated.
