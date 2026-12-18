@@ -7,7 +7,8 @@ fetching the ZIPs exactly as before.
 
 Status: `INTEGRATION VERIFIED` on the NAS deployment (see "Verification
 executed" below). The code changes beyond commit `84c16c7` were applied and
-verified on the NAS; Git state is recorded in `TASK-STATE.md`.
+verified on the NAS and committed on `main` as `78db847` (plus the
+documentation/README follow-up); see `TASK-STATE.md` for Git state.
 
 ## Components
 
@@ -288,5 +289,5 @@ Evidence collected on the NAS on 2026-12-18 (tokens redacted in all output).
   and shown in the UI rather than fabricated.
 - The code changes for the NAS integration (`routes_labs.py`, `labs.py`,
   `test_labs_api.py`, `Dockerfile.labs`, both compose files) were deployed and
-  verified on the NAS but required a Git commit/push decision recorded in
-  `TASK-STATE.md`.
+  verified on the NAS and committed as `78db847`; the local working tree was
+  clean and synced with `origin/main` after the push.

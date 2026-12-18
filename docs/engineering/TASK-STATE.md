@@ -1355,5 +1355,7 @@ Residual limitations:
 - Notebook cells that require runtime internet still fail offline by design.
 - External `ungradedLab` items without a ZIP supplement are not covered.
 - Android was verified on an emulator; JupyterLab mobile layout is cramped.
-- Changes beyond `84c16c7` are deployed and verified on the NAS but remain
-  uncommitted locally pending explicit Git authorization (per SOP-010).
+- Changes beyond `84c16c7` were committed on `main` as `78db847`
+  (`feat: deploy offline Jupyter labs on NAS and document launch flow`) and
+  pushed to `origin/main`; the NAS checkout was synced with the same working
+  tree at verification time.
