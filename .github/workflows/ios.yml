@@ -1,0 +1,111 @@
+name: iOS Build
+
+# Builds the iOS app on a macOS runner: runs the XCTest suite on a simulator,
+# compiles a device (arm64) build with signing disabled, and packages an
+# unsigned .ipa that AltStore Classic signs and installs on-device.
+# No Apple credentials are needed or used here (see ios/BUILD-INSTALL.md).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+jobs:
+  ios:
+    name: Test + device IPA
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep Xcode || true
+          sudo xcode-select -s /Applications/Xcode_16.app 2>/dev/null || sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: List simulators
+        run: xcrun simctl list devices available | head -30
+
+      - name: Resolve test destination
+        id: dest
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep "iPhone" | head -1 | sed -E 's/^[[:space:]]*//; s/ \(.*//')
+          if [ -z "$DEVICE" ]; then DEVICE="iPhone 16"; fi
+          echo "device=$DEVICE" >> "$GITHUB_OUTPUT"
+          echo "Using simulator: $DEVICE"
+
+      - name: Run unit tests (iOS simulator)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project CourseraOffline.xcodeproj \
+            -scheme CourseraOffline \
+            -destination "platform=iOS Simulator,name=${{ steps.dest.outputs.device }},OS=latest" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
+            | tee test-output.log
+
+      - name: Build device app (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project CourseraOffline.xcodeproj \
+            -scheme CourseraOffline \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
+            | tee device-build.log
+
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "App bundle: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -q -r CourseraOffline-unsigned.ipa Payload
+          unzip -l CourseraOffline-unsigned.ipa | head -20
+          rm -rf Payload
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results
+          path: |
+            ios/TestResults.xcresult
+            ios/test-output.log
+          if-no-files-found: ignore
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: |
+            ios/device-build.log
+          if-no-files-found: ignore
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CourseraOffline-unsigned-ipa
+          path: CourseraOffline-unsigned.ipa
+          if-no-files-found: error

@@ -1,0 +1,77 @@
+name: CourseraOffline
+options:
+  bundleIdPrefix: com.freemind
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "16.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: "YES"
+
+targets:
+  CourseraOffline:
+    type: application
+    platform: iOS
+    sources:
+      - path: CourseraOffline
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.freemind.courseraoffline
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+    info:
+      path: CourseraOffline/Info.plist
+      properties:
+        CFBundleDisplayName: Coursera Offline
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Cleartext is allowed only for local-network hosts (RFC1918 / .local),
+        # mirroring the Android cleartext allow-list. Public hosts require HTTPS.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        ITSAppUsesNonExemptEncryption: false
+        UIRequiresFullScreen: true
+        UIBackgroundModes:
+          - audio
+
+  CourseraOfflineTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: CourseraOffline
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.freemind.courseraoffline.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/CourseraOffline.app/CourseraOffline"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  CourseraOffline:
+    build:
+      targets:
+        CourseraOffline: all
+        CourseraOfflineTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - CourseraOfflineTests
