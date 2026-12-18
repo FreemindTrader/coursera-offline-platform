@@ -4,7 +4,7 @@ import type { CourseSummary } from '../api';
 export function ProgressBar({ value, className = '' }: { value: number; className?: string }) {
   const safe = Math.max(0, Math.min(100, value));
   return (
-    <div className={`h-1.5 w-full overflow-hidden rounded-full bg-slate-200 ${className}`}>
+    <div className={`h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 ${className}`}>
       <div
         className="h-full rounded-full bg-emerald-500 transition-[width] duration-500"
         style={{ width: `${safe}%` }}
@@ -47,9 +47,9 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-      <p className="text-base font-semibold text-slate-800">{title}</p>
-      {children ? <div className="mx-auto mt-2 max-w-xl text-sm text-slate-600">{children}</div> : null}
+    <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+      <p className="text-base font-semibold text-slate-800 dark:text-slate-200">{title}</p>
+      {children ? <div className="mx-auto mt-2 max-w-xl text-sm text-slate-600 dark:text-slate-400">{children}</div> : null}
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );

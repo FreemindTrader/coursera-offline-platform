@@ -134,6 +134,7 @@ export type CourseSummary = {
   kind: string;
   collection_slug: string;
   collection_title: string;
+  provider: string;
   artwork_url: string | null;
   source_url: string;
   module_count: number;
@@ -345,6 +346,8 @@ export type CourseraSession = {
   error: string | null;
 };
 
+export type DownloadStatus = 'not_downloaded' | 'downloading' | 'partial' | 'failed' | 'downloaded';
+
 export type EnrolledCourse = {
   id: string;
   slug: string;
@@ -353,6 +356,7 @@ export type EnrolledCourse = {
   photo_url: string | null;
   partner_name: string | null;
   in_library: boolean;
+  download_status?: DownloadStatus;
 };
 
 export type EnrolledProgram = {
@@ -459,4 +463,53 @@ export type Program = {
 
 export function fetchPrograms(): Promise<{ programs: Program[]; total: number }> {
   return apiGet('/api/library/programs');
+}
+
+export type LearningStatus = 'not_started' | 'in_progress' | 'paused' | 'completed';
+
+export type LearningCourse = {
+  course_id: number;
+  slug: string;
+  title: string;
+  description: string;
+  artwork_url: string | null;
+  provider: string;
+  collection_slug: string;
+  collection_title: string;
+  learning_status: LearningStatus;
+  progress_percent: number;
+  completed_count: number;
+  lesson_count: number;
+  started_at: string | null;
+  last_studied_at: string | null;
+  paused_at: string | null;
+  last_lesson_id: number | null;
+  last_lesson_title: string;
+  resume_lesson_id: number | null;
+  resume_lesson_title: string;
+};
+
+export type LearningOverview = {
+  continue_learning: LearningCourse[];
+  history: LearningCourse[];
+};
+
+export function fetchLearningOverview(): Promise<LearningOverview> {
+  return apiGet('/api/learning/current');
+}
+
+export function fetchLearningHistory(): Promise<LearningCourse[]> {
+  return apiGet('/api/learning/history');
+}
+
+export function startLearning(courseId: number): Promise<LearningCourse> {
+  return apiSend(`/api/learning/courses/${courseId}/start`, 'POST');
+}
+
+export function resumeLearning(courseId: number): Promise<LearningCourse> {
+  return apiSend(`/api/learning/courses/${courseId}/resume`, 'POST');
+}
+
+export function pauseLearning(courseId: number): Promise<LearningCourse> {
+  return apiSend(`/api/learning/courses/${courseId}/pause`, 'POST');
 }

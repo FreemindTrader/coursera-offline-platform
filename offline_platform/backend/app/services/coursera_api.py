@@ -342,6 +342,34 @@ def invalidate_enrolled_cache() -> None:
     _enrolled_cache['courses'] = None
     _enrolled_cache['fetched_at'] = 0.0
 
+def cached_enrolled() -> dict | None:
+    """Return the last successful enrollment snapshot without touching the network."""
+    if _enrolled_cache.get('courses') is None:
+        return None
+    return {
+        'courses': list(_enrolled_cache.get('courses') or []),
+        'programs': list(_enrolled_cache.get('programs') or []),
+    }
+
+
+def cached_partner_names() -> dict[str, str]:
+    """Partner/university names from the last successful enrollment discovery."""
+    names: dict[str, str] = {}
+    for course in _enrolled_cache.get('courses') or []:
+        slug = course.get('slug')
+        partner = course.get('partner_name')
+        if slug and partner:
+            names[str(slug)] = str(partner)
+    for program in _enrolled_cache.get('programs') or []:
+        for course in program.get('courses') or []:
+            slug = course.get('slug')
+            partner = course.get('partner_name')
+            if slug and partner:
+                names.setdefault(str(slug), str(partner))
+    return names
+
+
+
 
 def inspect_slug(cookies_path: str, slug: str) -> dict:
     """Inspect a course or specialization slug and return normalized details."""

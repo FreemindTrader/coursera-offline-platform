@@ -37,7 +37,7 @@ def _out(job: DownloadJob) -> DownloadOut:
 @router.post('', response_model=DownloadOut, status_code=201)
 def create_download(payload: DownloadCreate, db: Session = Depends(get_db)) -> DownloadOut:
     try:
-        job = service.create_job(
+        job, created = service.create_job_or_existing(
             db,
             url=payload.url,
             destination=payload.destination,
@@ -45,7 +45,9 @@ def create_download(payload: DownloadCreate, db: Session = Depends(get_db)) -> D
         )
     except service.DownloadError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    service.start_job(job.id)
+    # A duplicate request for an already-active course must not spawn a second worker.
+    if created:
+        service.start_job(job.id)
     return _out(job)
 
 
@@ -113,7 +115,7 @@ def retry_download(job_id: int, db: Session = Depends(get_db)) -> DownloadOut:
     except ValueError:
         options = {}
     try:
-        new_job = service.create_job(
+        new_job, created = service.create_job_or_existing(
             db,
             url=job.url,
             destination=job.destination,
@@ -121,5 +123,6 @@ def retry_download(job_id: int, db: Session = Depends(get_db)) -> DownloadOut:
         )
     except service.DownloadError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    service.start_job(new_job.id)
+    if created:
+        service.start_job(new_job.id)
     return _out(new_job)

@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import Course, CourseState, Lesson, LessonProgress, Module
+from . import learning
 
 
 def _lesson_or_404(session: Session, lesson_id: int) -> Lesson:
@@ -36,7 +37,8 @@ def update_lesson(
         progress.completed = completed
     if position_seconds is not None:
         progress.position_seconds = max(0.0, float(position_seconds))
-    progress.updated_at = dt.datetime.now(dt.timezone.utc)
+    now = dt.datetime.now(dt.timezone.utc)
+    progress.updated_at = now
 
     module = session.get(Module, lesson.module_id)
     course = session.get(Course, module.course_id) if module else None
@@ -47,7 +49,15 @@ def update_lesson(
             session.add(state)
         if touch:
             state.last_lesson_id = lesson.id
-            state.last_accessed = dt.datetime.now(dt.timezone.utc)
+            state.last_accessed = now
+            state.last_studied_at = now
+            if state.started_at is None:
+                state.started_at = now
+        # Completion/progress changes update the learning status; position-only
+        # autosaves still count as activity through the timestamp above.
+        learning.apply_progress_status(
+            session, course, state, resume_paused=bool(touch), now=now
+        )
     session.commit()
     session.refresh(progress)
     return progress

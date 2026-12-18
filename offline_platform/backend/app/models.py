@@ -41,6 +41,7 @@ class Course(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
     collection_slug: Mapped[str] = mapped_column(String(320), default='', index=True)
     collection_title: Mapped[str] = mapped_column(String(500), default='')
+    provider: Mapped[str] = mapped_column(String(300), default='')
     imported_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime, default=_utcnow, onupdate=_utcnow
@@ -265,6 +266,11 @@ class CourseState(Base):
     last_accessed: Mapped[dt.datetime] = mapped_column(
         DateTime, default=_utcnow, onupdate=_utcnow
     )
+    # Explicit learning lifecycle; NOT_STARTED courses have no row or no activity.
+    learning_status: Mapped[str] = mapped_column(String(24), default='not_started')
+    started_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    last_studied_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    paused_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     course: Mapped[Course] = relationship(back_populates='state')
 

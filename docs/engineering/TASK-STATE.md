@@ -1408,3 +1408,58 @@ Residual limitations / next actions:
   not official.
 - Real math markup is preserved as sanitized text; offline scripts are blocked.
 - NAS deployment awaits execution/verification in the deployment step.
+
+## 2026-12-18 — Current Learning + Available to Download dashboard
+
+Status: `TEST VERIFIED` (automated suites + build + local visual verification).
+NAS deployment: `BLOCKED` — deployment authorization was not given for this
+slice and SOP-010 requires explicit authorization; not deployed.
+Details: `docs/engineering/CURRENT-LEARNING-IMPLEMENTATION.md`.
+
+Starting state: branch `main`, HEAD `193b4ee`, clean working tree after the quiz
+slice. SOP-000/SOP-010 and repository instruction hierarchy were read before work.
+
+Implemented:
+- Canonical learning lifecycle on the existing `course_state` row:
+  `learning_status` (`not_started`, `in_progress`, `paused`, `completed`),
+  `started_at`, `last_studied_at`, `paused_at`; `courses.provider` added.
+  Backward-compatible `ALTER TABLE` migration backfills pre-existing activity as
+  `in_progress` without deleting data.
+- `services/learning.py` + `routes_learning.py`: overview/history, start, resume,
+  pause, activity recording, resume target priority, completion only from local
+  lesson completion (never downloads). Lesson progress, quiz submission and
+  successful JupyterLab launch record meaningful activity.
+- Enrolled API adds per-course `download_status`, persists providers, and returns
+  the cached last-known enrollment list with the real error when a refresh fails.
+- Download API deduplicates active jobs by canonical slug/spec and avoids spawning
+  a second worker for duplicate requests; failed/cancelled jobs can be retried.
+- Frontend: `/current-learning` page and sidebar item above My Courses; My
+  Courses section order Available to Download → collapsible Specializations &
+  Certificates (default collapsed, localStorage
+  `project-ian:my-courses:specializations-expanded`) → Enrolled Courses (active/
+  partial/failed management) → Downloaded Courses; stable slug deduplication;
+  Start/Continue Learning calls learning API before opening the resume lesson;
+  completed downloads refresh sections without a full reload.
+
+Verification executed:
+- Backend: `python -m unittest discover -s tests -t .` → `Ran 159 tests in 8.319s`,
+  `OK` (12 new tests in `tests/test_learning.py`; existing 147 pass).
+- Frontend: `npm test` → 9 files / 59 tests passed (6 Current Learning page tests,
+  12 My Courses page tests, 2 App route/sidebar tests, 17 course-state tests).
+- Frontend: `npm run build` → `tsc --noEmit && vite build` exit 0.
+- Visual: isolated backend on port 8011 imported the real local archive
+  (48 courses / 2488 lessons); Playwright Edge rendered both pages at 1440×900
+  and 390×844 with no horizontal overflow; Available to Download count 3,
+  Specializations collapsed by default and toggled with correct `aria-expanded`,
+  downloaded courses 44 Start Learning + 2 Continue Learning. Enrolled list/jobs
+  were a clearly synthetic route fixture (no live Coursera call); screenshots
+  `docs/screenshots/current-learning*.png` and
+  `docs/screenshots/my-courses-learning*.png`.
+
+Limitations:
+- Provider/university for standalone local archives is not in crawl.json and
+  displays "Provider not listed" until enrollment discovery persists it.
+- Single-user local learning DB; no per-user profile isolation layer exists.
+- Completion is derived from local lesson completion; no separate explicit
+  complete-course endpoint was added.
+- Not deployed to the NAS; live NAS verification not executed.

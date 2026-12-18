@@ -4,10 +4,11 @@ import type { AuthStatus, Health } from '../api';
 import { apiGet, cancelLogin, fetchAuthStatus, logoutCoursera } from '../api';
 import { ThemeToggle } from './ThemeToggle';
 
-const links = [
+export const links = [
+  { to: '/current-learning', label: 'Current Learning', end: false, icon: 'M7 5.5 14 10l-7 4.5v-9Z' },
   { to: '/my-courses', label: 'My Courses', end: false, icon: 'M10 13.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z' },
-  { to: '/slug-dl', label: 'Course Slug DL', end: false, icon: 'M5 6h10M5 10h10M5 14h6' },
   { to: '/downloads', label: 'Active Downloads', end: false, icon: 'M10 4v8m0 0 3-3m-3 3-3-3M5 16h10' },
+  { to: '/slug-dl', label: 'Course Slug DL', end: false, icon: 'M5 6h10M5 10h10M5 14h6' },
   { to: '/settings', label: 'Settings', end: false, icon: 'M10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z' },
   { to: '/', label: 'Library', end: true, icon: 'M4 6h12M4 10h12M4 14h12' },
 ];

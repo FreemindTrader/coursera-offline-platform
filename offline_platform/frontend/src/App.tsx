@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { CoursePage } from './pages/CoursePage';
+import { CurrentLearningPage } from './pages/CurrentLearningPage';
 import { DownloadsPage } from './pages/DownloadsPage';
 import { LearnPage } from './pages/LearnPage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -16,6 +17,7 @@ export function App() {
       <Route element={<AppShell />}>
         <Route index element={<MyCoursesPage />} />
         <Route path="library" element={<LibraryPage />} />
+        <Route path="current-learning" element={<CurrentLearningPage />} />
         <Route path="my-courses" element={<MyCoursesPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="slug-dl" element={<SlugDownloadPage />} />

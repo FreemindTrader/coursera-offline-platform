@@ -66,6 +66,7 @@ class CourseSummaryOut(BaseModel):
     kind: str
     collection_slug: str = ''
     collection_title: str = ''
+    provider: str = ''
     artwork_url: str | None = None
     source_url: str = ''
     module_count: int = 0
@@ -223,6 +224,7 @@ class CourseraCourseOut(BaseModel):
     photo_url: str | None = None
     partner_name: str | None = None
     in_library: bool = False
+    download_status: Literal['not_downloaded', 'downloading', 'partial', 'failed', 'downloaded'] = 'not_downloaded'
 
 
 class CourseraEnrolledOut(BaseModel):
@@ -255,6 +257,33 @@ class CourseraInspectOut(BaseModel):
     photo_url: str | None = None
     partner_name: str | None = None
     courses: list[CourseraCourseOut] = Field(default_factory=list)
+
+
+class LearningCourseOut(BaseModel):
+    course_id: int
+    slug: str
+    title: str
+    description: str = ''
+    artwork_url: str | None = None
+    provider: str = ''
+    collection_slug: str = ''
+    collection_title: str = ''
+    learning_status: Literal['not_started', 'in_progress', 'paused', 'completed'] = 'not_started'
+    progress_percent: float = 0.0
+    completed_count: int = 0
+    lesson_count: int = 0
+    started_at: dt.datetime | None = None
+    last_studied_at: dt.datetime | None = None
+    paused_at: dt.datetime | None = None
+    last_lesson_id: int | None = None
+    last_lesson_title: str = ''
+    resume_lesson_id: int | None = None
+    resume_lesson_title: str = ''
+
+
+class LearningOverviewOut(BaseModel):
+    continue_learning: list[LearningCourseOut] = Field(default_factory=list)
+    history: list[LearningCourseOut] = Field(default_factory=list)
 
 
 class QuizOptionOut(BaseModel):

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CourseSummary, DownloadJob, EnrolledCourse } from '../api';
+import type { CourseSummary, DownloadJob, EnrolledCourse, EnrolledProgram } from '../api';
 import { buildCourseCards } from './courseStates';
 
 function enrolled(slug: string): EnrolledCourse {
@@ -23,6 +23,7 @@ function local(slug: string, id: number, completedCount: number, total: number):
     kind: 'course',
     collection_slug: '',
     collection_title: '',
+    provider: 'Partner',
     artwork_url: null,
     source_url: '',
     module_count: 1,
@@ -115,5 +116,123 @@ describe('buildCourseCards', () => {
     const { cards, localOnly } = buildCourseCards([], [local('beta', 22, 1, 2)], []);
     expect(cards).toHaveLength(0);
     expect(localOnly[0].learning_progress).toBe(50);
+  });
+});
+
+describe('buildCourseCards classification', () => {
+  it('lists enrolled but undownloaded courses as Available to Download', () => {
+    const { available, managing, downloaded } = buildCourseCards(
+      [enrolled('one'), enrolled('two'), enrolled('three')],
+      [],
+      [],
+    );
+    expect(available.map((card) => card.slug)).toEqual(['one', 'two', 'three']);
+    expect(managing).toHaveLength(0);
+    expect(downloaded).toHaveLength(0);
+    expect(available.every((card) => card.state === 'available')).toBe(true);
+    expect(available.every((card) => card.learning_progress === 0)).toBe(true);
+  });
+
+  it('moves downloaded courses to Downloaded Courses only', () => {
+    const { available, managing, downloaded } = buildCourseCards(
+      [enrolled('alpha')],
+      [local('alpha', 11, 0, 10)],
+      [],
+    );
+    expect(available).toHaveLength(0);
+    expect(managing).toHaveLength(0);
+    expect(downloaded.map((card) => card.slug)).toEqual(['alpha']);
+    expect(downloaded[0].local_course_id).toBe(11);
+  });
+
+  it('keeps active, partial and failed downloads out of Available to Download', () => {
+    const active = buildCourseCards([enrolled('active')], [], [job('active', 'running', 40)]);
+    expect(active.available).toHaveLength(0);
+    expect(active.managing[0].state).toBe('downloading');
+
+    const partial = buildCourseCards([enrolled('partial')], [], [job('partial', 'cancelled', 15)]);
+    expect(partial.available).toHaveLength(0);
+    expect(partial.managing[0].state).toBe('partial');
+
+    const failed = buildCourseCards([enrolled('failed')], [], [job('failed', 'failed', 20)]);
+    expect(failed.available).toHaveLength(0);
+    expect(failed.managing[0].state).toBe('failed');
+  });
+
+  it('uses server download_status when no job rows are loaded yet', () => {
+    const withStatus = (slug: string, status: NonNullable<EnrolledCourse['download_status']>): EnrolledCourse => ({
+      ...enrolled(slug),
+      download_status: status,
+    });
+    const { available, managing } = buildCourseCards(
+      [
+        withStatus('fresh', 'not_downloaded'),
+        withStatus('running', 'downloading'),
+        withStatus('cut', 'partial'),
+        withStatus('broken', 'failed'),
+      ],
+      [],
+      [],
+    );
+    expect(available.map((card) => card.slug)).toEqual(['fresh']);
+    expect(managing.map((card) => card.state)).toEqual(['downloading', 'partial', 'failed']);
+  });
+
+  it('deduplicates courses by stable slug and ignores job duplicates', () => {
+    const { available, downloaded } = buildCourseCards(
+      [enrolled('alpha'), enrolled('alpha')],
+      [local('beta', 22, 0, 4), local('beta', 23, 0, 4)],
+      [],
+    );
+    expect(available.filter((card) => card.slug === 'alpha')).toHaveLength(1);
+    expect(downloaded.filter((card) => card.slug === 'beta')).toHaveLength(1);
+  });
+
+  it('surfaces provider and specialization membership on cards', () => {
+    const withProgram = {
+      ...enrolled('alpha'),
+      partner_name: 'IBM',
+    };
+    const program: EnrolledProgram = {
+      slug: 'ai-program',
+      title: 'AI Specialization',
+      description: '',
+      photo_url: null,
+      partner_name: 'IBM',
+      course_count: 2,
+      in_library_courses: 0,
+      courses: [withProgram],
+    };
+    const { available } = buildCourseCards([withProgram], [], [], { programs: [program] });
+    expect(available[0].provider).toBe('IBM');
+    expect(available[0].program_titles).toEqual(['AI Specialization']);
+  });
+
+  it('uses learning status to label a started downloaded course as in progress', () => {
+    const learning = [
+      {
+        course_id: 11,
+        slug: 'alpha',
+        title: 'Course alpha',
+        description: '',
+        artwork_url: null,
+        provider: 'Partner',
+        collection_slug: '',
+        collection_title: '',
+        learning_status: 'in_progress' as const,
+        progress_percent: 0,
+        completed_count: 0,
+        lesson_count: 10,
+        started_at: '2026-12-18T10:00:00',
+        last_studied_at: '2026-12-18T10:00:00',
+        paused_at: null,
+        last_lesson_id: null,
+        last_lesson_title: '',
+        resume_lesson_id: 7,
+        resume_lesson_title: 'Intro',
+      },
+    ];
+    const { downloaded } = buildCourseCards([enrolled('alpha')], [local('alpha', 11, 0, 10)], [], { learning });
+    expect(downloaded[0].state).toBe('in-progress');
   });
 });

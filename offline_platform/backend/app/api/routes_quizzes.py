@@ -27,7 +27,7 @@ from ..schemas import (
     QuizQuestionOut,
     QuizReviewOut,
 )
-from ..services import quizzes
+from ..services import learning, quizzes
 
 router = APIRouter(prefix='/api/quizzes', tags=['quizzes'])
 
@@ -270,6 +270,8 @@ def submit_attempt(
     attempt.updated_at = attempt.submitted_at
     db.commit()
     db.refresh(attempt)
+    # Submitting a quiz is meaningful learning activity for the course.
+    learning.record_activity(db, quiz.lesson_id)
     return _attempt_out(quiz, attempt, course)
 
 

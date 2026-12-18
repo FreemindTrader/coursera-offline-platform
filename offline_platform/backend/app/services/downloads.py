@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Iterable
 from urllib.parse import urlparse
 
+from sqlalchemy import select
+
 from .. import config
 from ..models import DownloadJob
 from . import importer
@@ -95,7 +97,34 @@ def create_job(
     destination: str | None,
     options: dict,
 ) -> DownloadJob:
+    job, _created = create_job_or_existing(
+        session, url=url, destination=destination, options=options
+    )
+    return job
+
+
+def create_job_or_existing(
+    session,
+    *,
+    url: str,
+    destination: str | None,
+    options: dict,
+) -> tuple[DownloadJob, bool]:
+    """Return ``(job, created)``. An active job for the same course is reused."""
     slug, spec = parse_target(url)
+    # Canonical course identity: never create a second active job for the same course.
+    existing = session.scalar(
+        select(DownloadJob)
+        .where(
+            DownloadJob.slug == slug,
+            DownloadJob.spec == spec,
+            DownloadJob.status.in_(['queued', 'running', 'importing', 'retrying']),
+        )
+        .order_by(DownloadJob.id.desc())
+        .limit(1)
+    )
+    if existing is not None:
+        return existing, False
     settings = get_settings(session)
     root = Path(path_setting(settings, 'library_root'))
     target = Path(destination).expanduser() if destination else Path(
@@ -115,7 +144,7 @@ def create_job(
     session.add(job)
     session.commit()
     session.refresh(job)
-    return job
+    return job, True
 
 
 def start_job(job_id: int) -> None:

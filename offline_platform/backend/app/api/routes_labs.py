@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..database import get_db
 from ..models import Lesson, Resource
-from ..services import labs
+from ..services import labs, learning
 
 router = APIRouter(prefix='/api/labs', tags=['labs'])
 
@@ -133,4 +133,6 @@ def start_lab(lesson_id: int, db: Session = Depends(get_db)) -> LabLaunch:
         urllib.parse.quote(relative, safe='/'),
         token,
     )
+    # Launching a JupyterLab lesson is meaningful learning activity.
+    learning.record_activity(db, lesson_id)
     return LabLaunch(url=url, notebook=relative, environment='running')

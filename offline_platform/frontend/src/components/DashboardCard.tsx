@@ -5,6 +5,7 @@ const badgeTones: Record<CourseCardState, string> = {
   available: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   downloading: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300',
   preparing: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+  partial: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
   failed: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300',
   'not-started': 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
   'in-progress': 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
@@ -56,47 +57,68 @@ export function DashboardCard({
   onDownload,
   onCancel,
   onRetry,
+  onStartLearning,
+  onContinueLearning,
 }: {
   card: CourseCard;
   onDownload: (slug: string) => void;
   onCancel: (jobId: number) => void;
   onRetry: (jobId: number) => void;
+  onStartLearning?: (card: CourseCard) => void;
+  onContinueLearning?: (card: CourseCard) => void;
 }) {
   const navigate = useNavigate();
   const learnHref = `/courses/${card.local_course_id}/learn`;
+  const provider = card.provider || card.partner_name || '';
   const action = (() => {
     switch (card.state) {
       case 'available':
         return (
           <button className="btn-primary w-full" onClick={() => onDownload(card.slug)}>
-            Download
+            Download Course
           </button>
         );
       case 'downloading':
         return (
-          <button
-            className="btn-secondary w-full"
-            onClick={() => card.job_id && onCancel(card.job_id)}
-          >
-            Cancel download
-          </button>
+          <div className="space-y-2">
+            <Link to="/downloads" className="btn-primary w-full">
+              View Progress
+            </Link>
+            <button
+              className="btn-secondary w-full"
+              onClick={() => card.job_id && onCancel(card.job_id)}
+            >
+              Cancel download
+            </button>
+          </div>
         );
       case 'preparing':
         return null;
+      case 'partial':
+        return (
+          <button
+            className="btn-primary w-full"
+            onClick={() => card.job_id && onRetry(card.job_id)}
+            disabled={!card.job_id}
+          >
+            Resume Download
+          </button>
+        );
       case 'failed':
         return (
           <button
             className="btn-primary w-full"
             onClick={() => card.job_id && onRetry(card.job_id)}
+            disabled={!card.job_id}
           >
-            Retry download
+            Retry Download
           </button>
         );
       case 'not-started':
         return (
           <button
             className="btn-primary w-full"
-            onClick={() => navigate(learnHref)}
+            onClick={() => (onStartLearning ? onStartLearning(card) : navigate(learnHref))}
             disabled={!card.local_course_id}
           >
             Start Learning
@@ -106,7 +128,7 @@ export function DashboardCard({
         return (
           <button
             className="btn-primary w-full"
-            onClick={() => navigate(learnHref)}
+            onClick={() => (onContinueLearning ? onContinueLearning(card) : navigate(learnHref))}
             disabled={!card.local_course_id}
           >
             Continue Learning
@@ -122,28 +144,38 @@ export function DashboardCard({
             Review Course
           </button>
         );
+      default:
+        return null;
     }
   })();
 
   return (
-    <article className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
+    <article className="card group flex min-w-0 flex-col overflow-hidden transition-shadow hover:shadow-lg">
       <Thumb card={card} />
-      <div className="flex flex-1 flex-col p-4">
-        {card.partner_name ? (
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {card.partner_name}
+      <div className="flex min-w-0 flex-1 flex-col p-4">
+        {provider ? (
+          <p className="line-clamp-1 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400" title={provider}>
+            {provider}
           </p>
         ) : null}
         {card.local_course_id ? (
           <Link
             to={`/courses/${card.local_course_id}`}
-            className="text-base font-semibold leading-snug text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300"
+            className="break-words text-base font-semibold leading-snug text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300"
           >
             {card.title}
           </Link>
         ) : (
-          <p className="text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">{card.title}</p>
+          <p className="break-words text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">{card.title}</p>
         )}
+        {card.program_titles.length > 0 ? (
+          <p
+            className="mt-1 line-clamp-1 text-xs text-slate-500 dark:text-slate-400"
+            title={card.program_titles.join(', ')}
+          >
+            {card.program_titles.join(', ')}
+          </p>
+        ) : null}
         {card.description ? (
           <p className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{card.description}</p>
         ) : null}
@@ -151,11 +183,11 @@ export function DashboardCard({
           {stateLabels[card.state]}
         </span>
 
-        {(card.state === 'downloading' || card.state === 'preparing') ? (
+        {(card.state === 'downloading' || card.state === 'preparing' || card.state === 'partial') ? (
           <>
             <div className="mt-2 flex items-center gap-2">
               {bar(card.download_progress, 'bg-blue-500')}
-              <span className="w-9 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="w-9 shrink-0 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
                 {Math.round(card.download_progress)}%
               </span>
             </div>
@@ -174,7 +206,7 @@ export function DashboardCard({
             </p>
             <div className="mt-2 flex items-center gap-2">
               {bar(card.learning_progress, 'bg-emerald-500')}
-              <span className="w-9 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="w-9 shrink-0 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
                 {Math.round(card.learning_progress)}%
               </span>
             </div>
@@ -182,7 +214,7 @@ export function DashboardCard({
         ) : null}
 
         {card.state === 'failed' && card.job_message ? (
-          <p className="mt-3 text-xs text-rose-700 dark:text-rose-400">{card.job_message}</p>
+          <p className="mt-3 break-words text-xs text-rose-700 dark:text-rose-400">{card.job_message}</p>
         ) : null}
 
         {/* Bottom-anchored: keeps Download / Start / Continue / Review aligned across cards. */}

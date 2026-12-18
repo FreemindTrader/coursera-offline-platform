@@ -12,6 +12,7 @@ const course: CourseSummary = {
   kind: 'course',
   collection_slug: '',
   collection_title: '',
+  provider: '',
   artwork_url: null,
   source_url: '',
   module_count: 2,

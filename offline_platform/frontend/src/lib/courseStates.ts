@@ -1,9 +1,16 @@
-import type { CourseSummary, DownloadJob, EnrolledCourse } from '../api';
+import type {
+  CourseSummary,
+  DownloadJob,
+  EnrolledCourse,
+  EnrolledProgram,
+  LearningCourse,
+} from '../api';
 
 export type CourseCardState =
   | 'available'
   | 'downloading'
   | 'preparing'
+  | 'partial'
   | 'failed'
   | 'not-started'
   | 'in-progress'
@@ -15,6 +22,8 @@ export type CourseCard = {
   description: string;
   photo_url: string | null;
   partner_name: string | null;
+  provider: string;
+  program_titles: string[];
   state: CourseCardState;
   download_progress: number;
   learning_progress: number;
@@ -26,51 +35,112 @@ export type CourseCard = {
   enrolled: boolean;
 };
 
+export type CourseCardOptions = {
+  programs?: EnrolledProgram[];
+  learning?: LearningCourse[];
+};
+
 const ACTIVE_STATUSES = new Set(['queued', 'running']);
+const MANAGE_STATES = new Set<CourseCardState>(['downloading', 'preparing', 'partial', 'failed']);
 
 function findJob(slug: string, jobs: DownloadJob[]): DownloadJob | null {
-  return jobs.find((job) => job.slug === slug) ?? null;
+  let latest: DownloadJob | null = null;
+  for (const job of jobs) {
+    if (job.slug === slug && (!latest || job.id > latest.id)) latest = job;
+  }
+  return latest;
+}
+
+function programTitlesBySlug(programs: EnrolledProgram[]): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const program of programs) {
+    for (const course of program.courses ?? []) {
+      const titles = map.get(course.slug) ?? [];
+      if (program.title && !titles.includes(program.title)) titles.push(program.title);
+      map.set(course.slug, titles);
+    }
+  }
+  return map;
+}
+
+function learningState(
+  course: CourseSummary | null,
+  learning: LearningCourse | undefined,
+): CourseCardState {
+  if (learning) {
+    if (learning.learning_status === 'completed') return 'completed';
+    if (learning.learning_status === 'in_progress' || learning.learning_status === 'paused') {
+      return 'in-progress';
+    }
+    return 'not-started';
+  }
+  if (!course) return 'not-started';
+  if (course.progress_percent >= 100) return 'completed';
+  if (course.completed_count > 0) return 'in-progress';
+  return 'not-started';
+}
+
+function downloadStateFromEnrolled(
+  enrolled: EnrolledCourse,
+  job: DownloadJob | null,
+): CourseCardState {
+  if (job) {
+    if (ACTIVE_STATUSES.has(job.status)) return 'downloading';
+    if (job.status === 'importing' || job.status === 'completed') return 'preparing';
+    if (job.status === 'failed') return 'failed';
+    if (job.status === 'cancelled') return 'partial';
+  }
+  switch (enrolled.download_status) {
+    case 'downloading':
+      return 'downloading';
+    case 'partial':
+      return 'partial';
+    case 'failed':
+      return 'failed';
+    // The server only reports "downloaded" when the slug exists in the local
+    // library; if the local list has not caught up yet, show it as preparing.
+    case 'downloaded':
+      return 'preparing';
+    default:
+      return 'available';
+  }
 }
 
 function cardFromEnrolled(
   enrolled: EnrolledCourse,
   courses: CourseSummary[],
   jobs: DownloadJob[],
+  programsBySlug: Map<string, string[]>,
+  learningBySlug: Map<string, LearningCourse>,
 ): CourseCard {
   const local = courses.find((course) => course.slug === enrolled.slug) ?? null;
   const job = findJob(enrolled.slug, jobs);
-  const learning = local ? local.progress_percent : 0;
+  const learning = learningBySlug.get(enrolled.slug);
+  const learningProgress = learning
+    ? learning.progress_percent
+    : local
+      ? local.progress_percent
+      : 0;
 
-  let state: CourseCardState;
-  if (local) {
-    if (learning >= 100) state = 'completed';
-    else if (local.completed_count > 0) state = 'in-progress';
-    else state = 'not-started';
-  } else if (job && ACTIVE_STATUSES.has(job.status)) {
-    state = 'downloading';
-  } else if (job && job.status === 'importing') {
-    state = 'preparing';
-  } else if (job && job.status === 'completed') {
-    // Transfer finished but the course is not in the library yet: still indexing.
-    state = 'preparing';
-  } else if (job && (job.status === 'failed' || job.status === 'cancelled')) {
-    state = 'failed';
-  } else {
-    state = 'available';
-  }
+  const state: CourseCardState = local
+    ? learningState(local, learning)
+    : downloadStateFromEnrolled(enrolled, job);
 
+  const provider = enrolled.partner_name || local?.provider || '';
   return {
     slug: enrolled.slug,
     title: enrolled.title,
     description: enrolled.description,
-    // Only a downloaded course gets an image URL here (its local artwork).
-    // Online-only cards fall back to the server-side poster cache in Thumb,
-    // so Coursera's CDN is never hotlinked from the dashboard.
+    // Only a downloaded course gets a local image URL here. Online-only cards
+    // fall back to the server-side poster cache in Thumb so Coursera's CDN is
+    // never hotlinked from the dashboard.
     photo_url: local ? local.artwork_url : null,
-    partner_name: enrolled.partner_name,
+    partner_name: provider || null,
+    provider,
+    program_titles: programsBySlug.get(enrolled.slug) ?? [],
     state,
     download_progress: job ? job.progress : 0,
-    learning_progress: learning,
+    learning_progress: learningProgress,
     local_course_id: local ? local.id : null,
     last_lesson_id: local ? local.last_lesson_id : null,
     job_id: job ? job.id : null,
@@ -80,18 +150,16 @@ function cardFromEnrolled(
   };
 }
 
-function cardFromLocal(course: CourseSummary): CourseCard {
+function cardFromLocal(course: CourseSummary, learning?: LearningCourse): CourseCard {
   return {
     slug: course.slug,
     title: course.title,
     description: course.description,
     photo_url: course.artwork_url,
-    partner_name: course.collection_title || null,
-    state: course.progress_percent >= 100
-      ? 'completed'
-      : course.completed_count > 0
-        ? 'in-progress'
-        : 'not-started',
+    partner_name: course.provider || course.collection_title || null,
+    provider: course.provider,
+    program_titles: [],
+    state: learningState(course, learning),
     download_progress: 100,
     learning_progress: course.progress_percent,
     local_course_id: course.id,
@@ -107,19 +175,55 @@ export function buildCourseCards(
   enrolled: EnrolledCourse[],
   courses: CourseSummary[],
   jobs: DownloadJob[],
-): { cards: CourseCard[]; localOnly: CourseCard[] } {
-  const enrolledSlugs = new Set(enrolled.map((course) => course.slug));
-  const cards = enrolled.map((course) => cardFromEnrolled(course, courses, jobs));
-  const localOnly = courses
-    .filter((course) => !enrolledSlugs.has(course.slug))
-    .map(cardFromLocal);
-  return { cards, localOnly };
+  options: CourseCardOptions = {},
+): {
+  cards: CourseCard[];
+  localOnly: CourseCard[];
+  available: CourseCard[];
+  managing: CourseCard[];
+  downloaded: CourseCard[];
+} {
+  const programsBySlug = programTitlesBySlug(options.programs ?? []);
+  const learningBySlug = new Map<string, LearningCourse>();
+  for (const item of options.learning ?? []) {
+    if (!learningBySlug.has(item.slug)) learningBySlug.set(item.slug, item);
+  }
+
+  // Stable canonical identity is the Coursera slug. Deduplicate enrolled and
+  // local lists by slug so the same course never produces two actionable cards.
+  const seenEnrolled = new Set<string>();
+  const cards: CourseCard[] = [];
+  for (const course of enrolled) {
+    if (seenEnrolled.has(course.slug)) continue;
+    seenEnrolled.add(course.slug);
+    cards.push(
+      cardFromEnrolled(course, courses, jobs, programsBySlug, learningBySlug),
+    );
+  }
+
+  const seenLocal = new Set<string>();
+  const localCards: CourseCard[] = [];
+  for (const course of courses) {
+    if (seenLocal.has(course.slug)) continue;
+    seenLocal.add(course.slug);
+    localCards.push(cardFromLocal(course, learningBySlug.get(course.slug)));
+  }
+  const localOnly = localCards.filter((card) => !seenEnrolled.has(card.slug));
+
+  const available = cards.filter((card) => card.state === 'available');
+  const managing = cards.filter((card) => MANAGE_STATES.has(card.state));
+  // Every local course is downloaded; matched enrolled courses move here from
+  // the available/managing lists so they are not shown twice.
+  const downloaded = localCards;
+
+  return { cards, localOnly, available, managing, downloaded };
 }
 
 export const stateLabels: Record<CourseCardState, string> = {
-  available: 'Available to download',
+  available: 'Not Downloaded',
   downloading: 'Downloading',
   preparing: 'Preparing course…',
+  partial: 'Partial download',
   failed: 'Download failed',
   'not-started': 'Downloaded',
   'in-progress': 'Downloaded',

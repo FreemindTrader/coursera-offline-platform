@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..database import get_db
-from ..models import Course
+from ..models import Course, DownloadJob
 from ..schemas import (
     CourseraCookiesIn,
     CourseraEnrolledOut,
@@ -69,32 +69,92 @@ def import_cookies(payload: CourseraCookiesIn, db: Session = Depends(get_db)) ->
     )
 
 
-@router.get('/enrolled', response_model=CourseraEnrolledOut)
-def enrolled(
-    q: str = '', refresh: bool = False, db: Session = Depends(get_db)
-) -> CourseraEnrolledOut:
-    settings = get_settings(db)
-    try:
-        # Enrollments are cached server-side to keep Coursera traffic low, but a new
-        # enrollment made on coursera.org is invisible until the cache expires. The UI
-        # passes refresh=1 on every My Courses visit and on the Refresh button, which
-        # bypasses the cache and hits Coursera once.
-        overview = service.fetch_enrolled(
-            service.cookies_path_for(settings), force=refresh
-        )
-    except service.CourseraAuthError as exc:
-        return CourseraEnrolledOut(authenticated=False, error=str(exc))
-    except service.CourseraApiError as exc:
-        return CourseraEnrolledOut(authenticated=False, error=str(exc))
+ACTIVE_DOWNLOAD_STATUSES = {'queued', 'running', 'importing', 'retrying'}
 
+
+def _download_statuses(db: Session, slugs: set[str], library_slugs: set[str]) -> dict[str, str]:
+    latest: dict[str, DownloadJob] = {}
+    if slugs:
+        jobs = db.scalars(
+            select(DownloadJob)
+            .where(DownloadJob.slug.in_(slugs))
+            .order_by(DownloadJob.id.asc())
+        ).all()
+        latest = {job.slug: job for job in jobs}
+    statuses: dict[str, str] = {}
+    for slug in slugs:
+        if slug in library_slugs:
+            statuses[slug] = 'downloaded'
+            continue
+        job = latest.get(slug)
+        if job is None:
+            statuses[slug] = 'not_downloaded'
+        elif job.status in ACTIVE_DOWNLOAD_STATUSES or job.status == 'completed':
+            statuses[slug] = 'downloading'
+        elif job.status == 'failed':
+            statuses[slug] = 'failed'
+        elif job.status == 'cancelled':
+            statuses[slug] = 'partial'
+        else:
+            statuses[slug] = 'not_downloaded'
+    return statuses
+
+
+def _persist_providers(db: Session, overview: dict) -> None:
+    providers: dict[str, str] = {}
+    for course in overview.get('courses') or []:
+        slug = course.get('slug')
+        partner = course.get('partner_name')
+        if slug and partner:
+            providers[str(slug)] = str(partner)
+    for program in overview.get('programs') or []:
+        for member in program.get('courses') or []:
+            slug = member.get('slug')
+            partner = member.get('partner_name')
+            if slug and partner:
+                providers.setdefault(str(slug), str(partner))
+    if not providers:
+        return
+    changed = False
+    for course in db.scalars(select(Course).where(Course.slug.in_(set(providers)))).all():
+        provider = providers.get(course.slug, '')
+        if provider and course.provider != provider:
+            course.provider = provider
+            changed = True
+    if changed:
+        db.commit()
+
+
+def _enrolled_out(
+    db: Session,
+    overview: dict,
+    *,
+    authenticated: bool,
+    error: str | None,
+    query_text: str,
+    persist_providers: bool,
+) -> CourseraEnrolledOut:
+    if persist_providers:
+        _persist_providers(db, overview)
     library_slugs = set(db.scalars(select(Course.slug)).all())
-    query = (q or '').strip().lower()
+    query = (query_text or '').strip().lower()
+    slugs = {
+        str(course.get('slug'))
+        for course in overview.get('courses') or []
+        if course.get('slug')
+    }
+    for program in overview.get('programs') or []:
+        for member in program.get('courses') or []:
+            if member.get('slug'):
+                slugs.add(str(member['slug']))
+    download_status = _download_statuses(db, slugs, library_slugs)
 
     result = []
-    for course in overview['courses']:
+    for course in overview.get('courses') or []:
         course = dict(course)
         course.pop('s12n_ids', None)
         course['in_library'] = course['slug'] in library_slugs
+        course['download_status'] = download_status.get(course['slug'], 'not_downloaded')
         if query and query not in course['title'].lower() and query not in course['slug']:
             continue
         result.append(course)
@@ -108,6 +168,7 @@ def enrolled(
             member = dict(member)
             member.pop('s12n_ids', None)
             member['in_library'] = member['slug'] in library_slugs
+            member['download_status'] = download_status.get(member['slug'], 'not_downloaded')
             if member['in_library']:
                 in_library += 1
             members.append(member)
@@ -117,7 +178,48 @@ def enrolled(
             continue
         programs.append(program)
 
-    return CourseraEnrolledOut(authenticated=True, courses=result, programs=programs)
+    return CourseraEnrolledOut(
+        authenticated=authenticated,
+        error=error,
+        courses=result,
+        programs=programs,
+    )
+
+
+@router.get('/enrolled', response_model=CourseraEnrolledOut)
+def enrolled(
+    q: str = '', refresh: bool = False, db: Session = Depends(get_db)
+) -> CourseraEnrolledOut:
+    settings = get_settings(db)
+    try:
+        # Enrollments are cached server-side to keep Coursera traffic low, but a new
+        # enrollment made on coursera.org is invisible until the cache expires. The UI
+        # passes refresh=1 on every My Courses visit and on the Refresh button, which
+        # bypasses the cache and hits Coursera once.
+        overview = service.fetch_enrolled(
+            service.cookies_path_for(settings), force=refresh
+        )
+    except (service.CourseraAuthError, service.CourseraApiError) as exc:
+        cached = service.cached_enrolled()
+        if cached is not None:
+            # A failed refresh must preserve the last known enrolled course list.
+            return _enrolled_out(
+                db,
+                cached,
+                authenticated=False,
+                error=str(exc),
+                query_text=q,
+                persist_providers=False,
+            )
+        return CourseraEnrolledOut(authenticated=False, error=str(exc))
+    return _enrolled_out(
+        db,
+        overview,
+        authenticated=True,
+        error=None,
+        query_text=q,
+        persist_providers=True,
+    )
 
 
 @router.get('/photo/{slug}')

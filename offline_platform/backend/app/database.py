@@ -38,16 +38,47 @@ def _sqlite_pragmas(dbapi_connection, _record):
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+def _table_columns(connection, table: str) -> set[str]:
+    return {row[1] for row in connection.exec_driver_sql('PRAGMA table_info(%s)' % table)}
+
+
 def _migrate_schema() -> None:
     """Add columns introduced after the first release without dropping user data."""
     with engine.begin() as connection:
-        columns = {
-            row[1] for row in connection.exec_driver_sql('PRAGMA table_info(lessons)')
-        }
+        columns = _table_columns(connection, 'lessons')
         if 'group_title' not in columns:
             connection.exec_driver_sql(
                 "ALTER TABLE lessons ADD COLUMN group_title VARCHAR(700) "
                 "NOT NULL DEFAULT ''"
+            )
+
+        course_columns = _table_columns(connection, 'courses')
+        if 'provider' not in course_columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE courses ADD COLUMN provider VARCHAR(300) "
+                "NOT NULL DEFAULT ''"
+            )
+
+        state_columns = _table_columns(connection, 'course_state')
+        added_learning_status = 'learning_status' not in state_columns
+        for column, definition in (
+            ('learning_status', "VARCHAR(24) NOT NULL DEFAULT 'not_started'"),
+            ('started_at', 'DATETIME'),
+            ('last_studied_at', 'DATETIME'),
+            ('paused_at', 'DATETIME'),
+        ):
+            if column not in state_columns:
+                connection.exec_driver_sql(
+                    'ALTER TABLE course_state ADD COLUMN %s %s' % (column, definition)
+                )
+        if added_learning_status:
+            # Existing databases recorded activity through last_lesson_id/last_accessed.
+            # Preserve that history as in-progress learning after the schema upgrade.
+            connection.exec_driver_sql(
+                "UPDATE course_state SET learning_status = 'in_progress', "
+                "started_at = COALESCE(started_at, last_accessed), "
+                "last_studied_at = COALESCE(last_studied_at, last_accessed) "
+                "WHERE last_lesson_id IS NOT NULL OR last_accessed IS NOT NULL"
             )
 
 

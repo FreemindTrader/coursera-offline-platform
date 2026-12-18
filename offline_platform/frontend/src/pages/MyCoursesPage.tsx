@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   cancelDownload,
@@ -8,20 +8,42 @@ import {
   fetchCourses,
   fetchDownloads,
   fetchEnrolledCourses,
+  fetchLearningOverview,
   fetchPrograms,
   fetchSettings,
+  resumeLearning as apiResumeLearning,
   retryDownload,
+  startLearning as apiStartLearning,
   type AuthStatus,
   type CourseSummary,
   type DownloadJob,
   type EnrolledCourse,
   type EnrolledProgram,
+  type LearningCourse,
   type Program,
   type Settings,
 } from '../api';
 import { DashboardCard } from '../components/DashboardCard';
-import { ErrorPanel, ProgressBar, Spinner } from '../components/ui';
+import { EmptyState, ProgressBar, Spinner } from '../components/ui';
 import { buildCourseCards } from '../lib/courseStates';
+
+export const SPECIALIZATIONS_STORAGE_KEY = 'project-ian:my-courses:specializations-expanded';
+
+function readSpecializationsExpanded(): boolean {
+  try {
+    return window.localStorage.getItem(SPECIALIZATIONS_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function persistSpecializationsExpanded(expanded: boolean): void {
+  try {
+    window.localStorage.setItem(SPECIALIZATIONS_STORAGE_KEY, expanded ? 'true' : 'false');
+  } catch {
+    // localStorage can be unavailable or full; the toggle still works for this session.
+  }
+}
 
 function downloadOptions(settings: Settings | undefined) {
   return {
@@ -36,7 +58,7 @@ function ProgramCard({ program }: { program: Program }) {
   const initials = program.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C';
   const src = program.artwork_url ?? `/api/coursera/poster/${encodeURIComponent(program.collection_slug)}?type=program`;
   return (
-    <article className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
+    <article className="card group flex min-w-0 flex-col overflow-hidden transition-shadow hover:shadow-lg">
       <Link to={to} className="block aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
         <div className="relative h-full w-full bg-gradient-to-br from-brand-800 to-brand-500">
           <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tracking-wide text-white/90">
@@ -53,11 +75,11 @@ function ProgramCard({ program }: { program: Program }) {
           />
         </div>
       </Link>
-      <div className="flex flex-1 flex-col p-4">
+      <div className="flex min-w-0 flex-1 flex-col p-4">
         <p className="text-xs font-medium uppercase tracking-wide text-brand-700 dark:text-brand-300">
           Specialization · {program.course_count} courses
         </p>
-        <Link to={to} className="text-base font-semibold leading-snug text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">
+        <Link to={to} className="break-words text-base font-semibold leading-snug text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">
           {program.title}
         </Link>
         <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
@@ -100,7 +122,7 @@ function OnlineProgramCard({
   const active = Boolean(job && ACTIVE_JOB_STATES.has(job.status));
   const failed = job?.status === 'failed';
   return (
-    <article className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
+    <article className="card group flex min-w-0 flex-col overflow-hidden transition-shadow hover:shadow-lg">
       <div className="block aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
         <div className="relative h-full w-full bg-gradient-to-br from-brand-800 to-brand-500">
           <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tracking-wide text-white/90">
@@ -117,13 +139,13 @@ function OnlineProgramCard({
           />
         </div>
       </div>
-      <div className="flex flex-1 flex-col p-4">
+      <div className="flex min-w-0 flex-1 flex-col p-4">
         {program.partner_name ? (
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <p className="line-clamp-1 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
             {program.partner_name}
           </p>
         ) : null}
-        <p className="text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">{program.title}</p>
+        <p className="break-words text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">{program.title}</p>
         {program.description ? (
           <p className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{program.description}</p>
         ) : null}
@@ -137,7 +159,7 @@ function OnlineProgramCard({
           <>
             <div className="mt-2 flex items-center gap-2">
               <ProgressBar value={job?.progress ?? 0} />
-              <span className="w-9 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="w-9 shrink-0 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
                 {Math.round(job?.progress ?? 0)}%
               </span>
             </div>
@@ -147,11 +169,11 @@ function OnlineProgramCard({
           </>
         ) : null}
         {error ? (
-          <p className="mt-2 text-xs text-rose-700 dark:text-rose-400">{error}</p>
+          <p className="mt-2 break-words text-xs text-rose-700 dark:text-rose-400">{error}</p>
         ) : null}
         <div className="mt-auto space-y-2 pt-4">
           {active ? (
-            <Link to="/downloads" className="btn-secondary w-full">View download status</Link>
+            <Link to="/downloads" className="btn-secondary w-full">View Progress</Link>
           ) : failed && job ? (
             <>
               {job.error ? (
@@ -159,7 +181,7 @@ function OnlineProgramCard({
                   {job.error}
                 </p>
               ) : null}
-              <button className="btn-primary w-full" onClick={() => onRetry(job.id)}>Retry download</button>
+              <button className="btn-primary w-full" onClick={() => onRetry(job.id)}>Retry Download</button>
             </>
           ) : allInLibrary ? (
             <span className="inline-flex w-full items-center justify-center rounded-lg bg-emerald-100 px-3 py-2 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
@@ -198,9 +220,17 @@ function AuthBanner({ auth }: { auth: AuthStatus | undefined }) {
   );
 }
 
+function cardMatches(card: { title: string; slug: string; provider: string; partner_name: string | null; program_titles: string[] }, needle: string) {
+  return `${card.title} ${card.slug} ${card.provider} ${card.partner_name ?? ''} ${card.program_titles.join(' ')}`
+    .toLowerCase()
+    .includes(needle);
+}
+
 export function MyCoursesPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const [specializationsExpanded, setSpecializationsExpanded] = useState(readSpecializationsExpanded);
 
   const auth = useQuery<AuthStatus>({
     queryKey: ['auth'],
@@ -217,6 +247,10 @@ export function MyCoursesPage() {
   const courses = useQuery({ queryKey: ['courses'], queryFn: () => fetchCourses() });
   const programs = useQuery({ queryKey: ['programs'], queryFn: fetchPrograms });
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  const learning = useQuery({
+    queryKey: ['learning', 'current'],
+    queryFn: fetchLearningOverview,
+  });
   const jobs = useQuery<DownloadJob[]>({
     queryKey: ['downloads'],
     queryFn: fetchDownloads,
@@ -229,6 +263,7 @@ export function MyCoursesPage() {
     void queryClient.invalidateQueries({ queryKey: ['courses'] });
     void queryClient.invalidateQueries({ queryKey: ['programs'] });
     void queryClient.invalidateQueries({ queryKey: ['health'] });
+    void queryClient.invalidateQueries({ queryKey: ['learning'] });
   };
 
   const download = useMutation({
@@ -256,40 +291,93 @@ export function MyCoursesPage() {
     onSuccess: invalidate,
   });
 
-  const { cards, localOnly } = useMemo(
+  const openLearning = (course: LearningCourse) => {
+    const lesson = course.resume_lesson_id;
+    navigate(
+      lesson ? `/courses/${course.course_id}/learn/${lesson}` : `/courses/${course.course_id}`,
+    );
+  };
+
+  const startCourse = useMutation({
+    mutationFn: (courseId: number) => apiStartLearning(courseId),
+    onSuccess: (updated) => {
+      invalidate();
+      openLearning(updated);
+    },
+  });
+  const resumeCourse = useMutation({
+    mutationFn: (courseId: number) => apiResumeLearning(courseId),
+    onSuccess: (updated) => {
+      invalidate();
+      openLearning(updated);
+    },
+  });
+
+  // When a download finishes importing, refresh the library without a page reload.
+  const previousJobStatuses = useRef<Map<number, string>>(new Map());
+  useEffect(() => {
+    const list = jobs.data;
+    if (!list) return;
+    const previous = previousJobStatuses.current;
+    let libraryChanged = false;
+    for (const job of list) {
+      const before = previous.get(job.id);
+      if (before && before !== job.status && (job.status === 'importing' || job.status === 'completed')) {
+        libraryChanged = true;
+      }
+      previous.set(job.id, job.status);
+    }
+    if (libraryChanged) {
+      void queryClient.invalidateQueries({ queryKey: ['courses'] });
+      void queryClient.invalidateQueries({ queryKey: ['programs'] });
+      void queryClient.invalidateQueries({ queryKey: ['coursera', 'enrolled'] });
+      void queryClient.invalidateQueries({ queryKey: ['health'] });
+      void queryClient.invalidateQueries({ queryKey: ['learning'] });
+    }
+  }, [jobs.data, queryClient]);
+
+  const learningCourses = useMemo<LearningCourse[]>(
+    () => [
+      ...(learning.data?.continue_learning ?? []),
+      ...(learning.data?.history ?? []),
+    ],
+    [learning.data],
+  );
+
+  const { available, managing, downloaded } = useMemo(
     () =>
       buildCourseCards(
         (enrolled.data?.courses ?? []) as EnrolledCourse[],
         (courses.data?.courses ?? []) as CourseSummary[],
         jobs.data ?? [],
+        {
+          programs: enrolled.data?.programs ?? [],
+          learning: learningCourses,
+        },
       ),
-    [enrolled.data, courses.data, jobs.data],
+    [enrolled.data, courses.data, jobs.data, learningCourses],
   );
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return cards;
-    return cards.filter((card) =>
-      `${card.title} ${card.slug} ${card.partner_name ?? ''}`.toLowerCase().includes(needle),
-    );
-  }, [cards, query]);
+  const needle = query.trim().toLowerCase();
+  const filteredAvailable = useMemo(
+    () => (needle ? available.filter((card) => cardMatches(card, needle)) : available),
+    [available, needle],
+  );
+  const filteredManaging = useMemo(
+    () => (needle ? managing.filter((card) => cardMatches(card, needle)) : managing),
+    [managing, needle],
+  );
+  const filteredDownloaded = useMemo(
+    () => (needle ? downloaded.filter((card) => cardMatches(card, needle)) : downloaded),
+    [downloaded, needle],
+  );
 
   const programCards = useMemo(() => {
     const list = programs.data?.programs ?? [];
-    const needle = query.trim().toLowerCase();
     return needle
-      ? list.filter((program) => program.title.toLowerCase().includes(needle))
+      ? list.filter((program) => `${program.title} ${program.collection_slug}`.toLowerCase().includes(needle))
       : list;
-  }, [programs.data, query]);
-
-  const programSlugs = useMemo(
-    () => new Set((programs.data?.programs ?? []).flatMap((program) => program.courses.map((course) => course.slug))),
-    [programs.data],
-  );
-  const standalone = useMemo(
-    () => localOnly.filter((card) => !programSlugs.has(card.slug)),
-    [localOnly, programSlugs],
-  );
+  }, [programs.data, needle]);
 
   // Enrolled specializations/certificates from Coursera that are not in the local
   // library yet. Coursera only reports one course membership for progressive ("subscribe
@@ -310,7 +398,6 @@ export function MyCoursesPage() {
     [enrolled.data],
   );
   const onlinePrograms = useMemo(() => {
-    const needle = query.trim().toLowerCase();
     const candidates = (enrolled.data?.programs ?? [])
       .filter((program) => !localProgramSlugs.has(program.slug))
       .filter((program) => program.in_library_courses < program.course_count)
@@ -328,7 +415,9 @@ export function MyCoursesPage() {
           `${program.title} ${program.slug} ${program.partner_name ?? ''}`.toLowerCase().includes(needle),
         )
       : unique;
-  }, [enrolled.data, localProgramSlugs, localProgramTitles, enrolledSlugs, query]);
+  }, [enrolled.data, localProgramSlugs, localProgramTitles, enrolledSlugs, needle]);
+
+  const programCount = programCards.length + onlinePrograms.length;
 
   // Latest download job per slug so program cards can show live download state.
   const latestJobBySlug = useMemo(() => {
@@ -340,19 +429,35 @@ export function MyCoursesPage() {
     return map;
   }, [jobs.data]);
 
+  const toggleSpecializations = () => {
+    setSpecializationsExpanded((current) => {
+      const next = !current;
+      persistSpecializationsExpanded(next);
+      return next;
+    });
+  };
+
   if (enrolled.isLoading || courses.isLoading || programs.isLoading) {
     return <div className="mx-auto max-w-7xl px-4 py-8"><Spinner label="Loading your courses…" /></div>;
   }
-  if (enrolled.isError) {
-    return <div className="mx-auto max-w-7xl px-4 py-8"><ErrorPanel error={enrolled.error} retry={() => enrolled.refetch()} /></div>;
-  }
 
-  const hasContent = filtered.length > 0 || programCards.length > 0 || onlinePrograms.length > 0 || standalone.length > 0;
+  const syncError = enrolled.data?.error ?? (enrolled.isError ? (enrolled.error instanceof Error ? enrolled.error.message : 'Could not refresh enrollments.') : null);
+  const actionError = startCourse.isError
+    ? startCourse.error
+    : resumeCourse.isError
+      ? resumeCourse.error
+      : download.isError
+        ? download.error
+        : cancel.isError
+          ? cancel.error
+          : retry.isError
+            ? retry.error
+            : null;
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">My Courses</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Your learning programs, enrolled courses and downloads — download and continue learning offline.
@@ -372,6 +477,7 @@ export function MyCoursesPage() {
               void queryClient.invalidateQueries({ queryKey: ['coursera', 'enrolled'] });
               void queryClient.invalidateQueries({ queryKey: ['courses'] });
               void queryClient.invalidateQueries({ queryKey: ['programs'] });
+              void queryClient.invalidateQueries({ queryKey: ['learning'] });
               void queryClient.invalidateQueries({ queryKey: ['auth'] });
             }}
           >
@@ -382,78 +488,173 @@ export function MyCoursesPage() {
 
       <AuthBanner auth={auth.data} />
 
-      {hasContent ? (
-        <>
-          {programCards.length > 0 || onlinePrograms.length > 0 ? (
-            <section className="mt-8">
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Specializations & Certificates</h2>
-              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {programCards.map((program) => (
-                  <ProgramCard key={program.collection_slug} program={program} />
-                ))}
-                {onlinePrograms.map((program) => (
-                  <OnlineProgramCard
-                    key={program.slug}
-                    program={program}
-                    job={latestJobBySlug.get(program.slug)}
-                    onDownloadAll={(slug) => downloadAll.mutate(slug)}
-                    onRetry={(jobId) => retry.mutate(jobId)}
-                    pending={downloadAll.isPending}
-                    error={downloadAll.isError ? String(downloadAll.error) : null}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {filtered.length > 0 ? (
-            <section className={programCards.length > 0 || onlinePrograms.length > 0 ? 'mt-10' : 'mt-8'}>
-              {programCards.length > 0 || onlinePrograms.length > 0 ? (
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Enrolled courses</h2>
-              ) : null}
-              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {filtered.map((card) => (
-                  <DashboardCard
-                    key={card.slug}
-                    card={card}
-                    onDownload={(slug) => download.mutate(slug)}
-                    onCancel={(jobId) => cancel.mutate(jobId)}
-                    onRetry={(jobId) => retry.mutate(jobId)}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {standalone.length > 0 ? (
-            <section className="mt-10">
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Downloaded courses</h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                Courses in your local library. They stay fully accessible without a Coursera connection.
-              </p>
-              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {standalone.map((card) => (
-                  <DashboardCard
-                    key={card.slug}
-                    card={card}
-                    onDownload={(slug) => download.mutate(slug)}
-                    onCancel={(jobId) => cancel.mutate(jobId)}
-                    onRetry={(jobId) => retry.mutate(jobId)}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
-        </>
-      ) : (
-        <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-base font-semibold text-slate-800 dark:text-slate-200">Nothing here yet</p>
-          <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600 dark:text-slate-400">
-            Log in to Coursera to see your enrolled courses, or download a course by its slug.
-          </p>
-          <Link to="/login" className="btn-primary mt-5 inline-flex">Login to Coursera</Link>
+      {syncError ? (
+        <div
+          role="alert"
+          className="mt-6 rounded-xl border border-rose-300 bg-rose-50 p-5 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200"
+        >
+          <p className="font-semibold">Could not refresh Coursera enrollments</p>
+          <p className="mt-1 break-words">{syncError}</p>
+          <p className="mt-1">Showing the last known course list.</p>
         </div>
-      )}
+      ) : null}
+
+      {actionError ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300"
+        >
+          {actionError instanceof Error ? actionError.message : 'The action could not be completed.'}
+        </p>
+      ) : null}
+
+      <section id="available-to-download" className="mt-8 scroll-mt-4" aria-labelledby="available-heading">
+        <h2 id="available-heading" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          Available to Download ({available.length})
+        </h2>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          Courses in your Coursera account that are ready to download for offline learning.
+        </p>
+        {available.length === 0 ? (
+          <div className="mt-4">
+            {enrolled.data?.authenticated ? (
+              <EmptyState title="All discovered courses are already downloaded." />
+            ) : (
+              <EmptyState title="No courses available to download yet">
+                Connect to Coursera and refresh enrollments to discover courses you can download.
+              </EmptyState>
+            )}
+          </div>
+        ) : filteredAvailable.length === 0 ? (
+          <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">No courses match your search.</p>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {filteredAvailable.map((card) => (
+              <DashboardCard
+                key={card.slug}
+                card={card}
+                onDownload={(slug) => download.mutate(slug)}
+                onCancel={(jobId) => cancel.mutate(jobId)}
+                onRetry={(jobId) => retry.mutate(jobId)}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {programCount > 0 ? (
+        <section className="mt-10" aria-labelledby="specializations-heading">
+          <h2 id="specializations-heading" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950 sm:w-auto"
+              aria-expanded={specializationsExpanded}
+              aria-controls="specializations-panel"
+              onClick={toggleSpecializations}
+            >
+              <span>Specializations &amp; Certificates ({programCount})</span>
+              <svg
+                className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${specializationsExpanded ? 'rotate-180' : ''}`}
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                aria-hidden
+              >
+                <path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" />
+              </svg>
+            </button>
+          </h2>
+          {specializationsExpanded ? (
+            <div
+              id="specializations-panel"
+              className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            >
+              {programCards.map((program) => (
+                <ProgramCard key={program.collection_slug} program={program} />
+              ))}
+              {onlinePrograms.map((program) => (
+                <OnlineProgramCard
+                  key={program.slug}
+                  program={program}
+                  job={latestJobBySlug.get(program.slug)}
+                  onDownloadAll={(slug) => downloadAll.mutate(slug)}
+                  onRetry={(jobId) => retry.mutate(jobId)}
+                  pending={downloadAll.isPending}
+                  error={downloadAll.isError ? String(downloadAll.error) : null}
+                />
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {managing.length > 0 ? (
+        <section className="mt-10" aria-labelledby="enrolled-heading">
+          <h2 id="enrolled-heading" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            Enrolled Courses
+          </h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Courses with active, partial, or failed downloads that need attention.
+          </p>
+          {filteredManaging.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">No courses match your search.</p>
+          ) : (
+            <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {filteredManaging.map((card) => (
+                <DashboardCard
+                  key={card.slug}
+                  card={card}
+                  onDownload={(slug) => download.mutate(slug)}
+                  onCancel={(jobId) => cancel.mutate(jobId)}
+                  onRetry={(jobId) => retry.mutate(jobId)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      <section className="mt-10" aria-labelledby="downloaded-heading">
+        <h2 id="downloaded-heading" className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+          Downloaded Courses
+        </h2>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+          Courses in your local library. They stay fully accessible without a Coursera connection.
+        </p>
+        {downloaded.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState
+              title="No courses downloaded yet."
+              action={
+                <a href="#available-to-download" className="btn-primary">
+                  Available to Download
+                </a>
+              }
+            >
+              Download a course from Available to Download to study it offline.
+            </EmptyState>
+          </div>
+        ) : filteredDownloaded.length === 0 ? (
+          <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">No downloaded courses match your search.</p>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {filteredDownloaded.map((card) => (
+              <DashboardCard
+                key={card.slug}
+                card={card}
+                onDownload={(slug) => download.mutate(slug)}
+                onCancel={(jobId) => cancel.mutate(jobId)}
+                onRetry={(jobId) => retry.mutate(jobId)}
+                onStartLearning={(item) => {
+                  if (item.local_course_id) startCourse.mutate(item.local_course_id);
+                }}
+                onContinueLearning={(item) => {
+                  if (item.local_course_id) resumeCourse.mutate(item.local_course_id);
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
