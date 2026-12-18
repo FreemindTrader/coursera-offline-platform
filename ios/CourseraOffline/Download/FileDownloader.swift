@@ -113,10 +113,23 @@ final class FileDownloader: @unchecked Sendable {
             try? fileHandle.truncate(atOffset: 0)
         }
         let chunkSize = 64 * 1024
-        while let chunk = try await bytes.next(max: chunkSize) {
+        var buffer = Data()
+        buffer.reserveCapacity(chunkSize)
+        for try await byte in bytes {
             if isCancelled() { throw FileDownloaderError.cancelled }
-            try fileHandle.write(contentsOf: chunk)
-            bytesDone += Int64(chunk.count)
+            buffer.append(byte)
+            if buffer.count >= chunkSize {
+                try fileHandle.write(contentsOf: buffer)
+                bytesDone += Int64(buffer.count)
+                if contentLength > 0 {
+                    onProgress(bytesDone, contentLength)
+                }
+                buffer.removeAll(keepingCapacity: true)
+            }
+        }
+        if !buffer.isEmpty {
+            try fileHandle.write(contentsOf: buffer)
+            bytesDone += Int64(buffer.count)
             if contentLength > 0 {
                 onProgress(bytesDone, contentLength)
             }

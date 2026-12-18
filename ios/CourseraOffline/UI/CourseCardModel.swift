@@ -120,10 +120,12 @@ enum CourseCardModel {
     }
 }
 
-struct ProgramGroup {
+struct ProgramGroup: Identifiable {
     var collectionSlug: String
     var title: String
     var courses: [CourseSummaryOut]
+
+    var id: String { collectionSlug }
 
     var courseCount: Int { courses.count }
     var lessonCount: Int { courses.reduce(0) { $0 + $1.lessonCount } }

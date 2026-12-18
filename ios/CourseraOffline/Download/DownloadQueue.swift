@@ -90,10 +90,8 @@ final class DownloadQueue: @unchecked Sendable {
     }
 
     func freeStorageBytes() -> Int64 {
-        let url = try? files.root.url(for: .documentDirectory, in: .userDomainMask,
-                                      appropriateFor: nil, create: false)
-        let target = url ?? files.root
-        let values = try? target.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        let values = try? files.root.resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return values?.volumeAvailableCapacityForImportantUsage ?? 0
     }
 

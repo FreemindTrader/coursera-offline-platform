@@ -73,7 +73,7 @@ struct PlayerScreen: View {
         guard let video = videoResource, let path = video.localPath else { return }
 
         let player = AVPlayer(url: URL(fileURLWithPath: path))
-        player.audioTimePitchAlgorithm = .timeDomain
+        player.currentItem?.audioTimePitchAlgorithm = .timeDomain
         self.player = player
 
         if let subtitle = subtitleResource, let subPath = subtitle.localPath,
