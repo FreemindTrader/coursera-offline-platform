@@ -59,7 +59,7 @@ jobs:
             -destination "platform=iOS Simulator,name=${{ steps.dest.outputs.device }},OS=latest" \
             -resultBundlePath TestResults.xcresult \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
-            | tee test-output.log
+            2>&1 | tee test-output.log
 
       - name: Build device app (unsigned)
         working-directory: ios
@@ -72,7 +72,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= \
-            | tee device-build.log
+            2>&1 | tee device-build.log
 
       - name: Package unsigned IPA
         run: |
