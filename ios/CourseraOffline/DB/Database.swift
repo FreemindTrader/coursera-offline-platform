@@ -176,7 +176,12 @@ final class Database: @unchecked Sendable {
             throw DatabaseError.sql(String(cString: sqlite3_errmsg(handle)))
         }
         try bind(binds, to: stmt)
-        guard sqlite3_step(stmt) == SQLITE_DONE else {
+        // Some statements (e.g. PRAGMA journal_mode=WAL) return rows; consume them.
+        var rc = sqlite3_step(stmt)
+        while rc == SQLITE_ROW {
+            rc = sqlite3_step(stmt)
+        }
+        guard rc == SQLITE_DONE else {
             throw DatabaseError.sql(String(cString: sqlite3_errmsg(handle)))
         }
     }
