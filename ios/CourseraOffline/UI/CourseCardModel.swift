@@ -120,7 +120,7 @@ enum CourseCardModel {
     }
 }
 
-struct ProgramGroup: Equatable {
+struct ProgramGroup {
     var collectionSlug: String
     var title: String
     var courses: [CourseSummaryOut]

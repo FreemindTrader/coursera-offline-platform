@@ -14,35 +14,36 @@ struct ReadingScreen: View {
     @State private var state: ReadingState = .loading
 
     var body: some View {
-        switch state {
-        case .loading:
-            VStack { Spacer(); ProgressView(); Spacer() }
-                .background(AppTheme.background)
-        case .ready(let html, let baseURL):
-            VStack(spacing: 0) {
-                HStack {
-                    Button("Back") { dismiss() }
-                    Spacer()
+        Group {
+            switch state {
+            case .loading:
+                VStack { Spacer(); ProgressView(); Spacer() }
+                    .background(AppTheme.background)
+            case .ready(let html, let baseURL):
+                VStack(spacing: 0) {
+                    HStack {
+                        Button("Back") { dismiss() }
+                        Spacer()
+                    }
+                    .padding(8)
+                    WebView(html: html, baseURL: baseURL)
                 }
-                .padding(8)
-                WebView(html: html, baseURL: baseURL)
+                .background(Color.white)
+            case .unavailable(let message):
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Reading").font(.headline)
+                    Text(message).foregroundColor(AppTheme.onSurfaceVariant)
+                    Button("Back") { dismiss() }
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(AppTheme.background)
             }
-            .background(Color.white)
-        case .unavailable(let message):
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Reading").font(.headline)
-                Text(message).foregroundColor(AppTheme.onSurfaceVariant)
-                Button("Back") { dismiss() }
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(AppTheme.background)
         }
+        .onAppear(perform: load)
+        .navigationBarTitleDisplayMode(.inline)
+        .foregroundStyle(AppTheme.onBackground)
     }
-    .onAppear(perform: load)
-    .navigationBarTitleDisplayMode(.inline)
-    .foregroundStyle(AppTheme.onBackground)
-}
 
 enum ReadingState {
     case loading
