@@ -12,8 +12,8 @@ Repository: `FreemindTrader/coursera-offline-platform` · Branch: `main`
 
 ## Completion state
 
-- Implementation: `IMPLEMENTED`; working tree based on parent commit `15df18d`
-  on `main` at the start of this continuation.
+- Implementation: `IMPLEMENTED` and committed locally as
+  `bb825175c111bb6e55841221a75bd9dd33d7b14e` on `main` (parent `15df18d`).
 - Automated tests: `TEST VERIFIED` — latest executed results in this
   continuation: CLI 109 tests `OK (skipped=2)`, backend 160 tests `OK` in the
   workspace `.venv-whisperx` after installing `backend/requirements.txt`,
