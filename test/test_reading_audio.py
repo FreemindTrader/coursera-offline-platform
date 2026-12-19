@@ -151,7 +151,8 @@ class TestCliIntegration(unittest.TestCase):
             {'quiz': False, 'download_reading_audio': True}
         )
         self.assertEqual(
-            options, {'quiz': False, 'download_reading_audio': True}
+            options,
+            {'quiz': False, 'download_reading_audio': True, 'sync_missing': False},
         )
 
     def test_refresh_cache_invalidates_when_audio_option_changes(self):
@@ -180,7 +181,11 @@ class TestCliIntegration(unittest.TestCase):
             with open(options_file, encoding='UTF-8') as ifs:
                 self.assertEqual(
                     json.load(ifs),
-                    {'quiz': False, 'download_reading_audio': True},
+                    {
+                        'quiz': False,
+                        'download_reading_audio': True,
+                        'sync_missing': False,
+                    },
                 )
 
     def test_cli_help_exposes_new_options(self):

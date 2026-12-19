@@ -89,3 +89,13 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 | UI shows "downloading…" with no error for rows that then fail | Open — UX gap | `CourseDetailScreen` labels QUEUED/RUNNING as "downloading…" but FAILED rows lose the suffix and the failure reason is only in Room (`resources.error`); the Downloads screen exposes per-item errors, the course list does not. |
 | One video failed with "unexpected end of stream" during emulator acceptance | Resolved (`1607088`) | Pattern was systematic: the NAS drops mid-stream connections under crawler load and SyncWorker had no retry, so each drop permanently failed a file (10 FAILED rows). `SyncWorker.process` now retries up to 3 attempts with backoff; Range resume makes retries cheap. Emulator re-run: FAILED 10 → 0, DONE 4 → 18 (178.6 MB). |
 | Emulator screen capture is black via `adb exec-out screencap -p` | Workaround known | gfxstream capture path returns a black frame; use `adb shell screencap /sdcard/x.png` + `adb pull`. |
+
+## 2026-12-19 — IBM RAG and Agentic AI had no visible quizzes (resolved)
+
+| Issue | Status | Evidence / resolution |
+| --- | --- | --- |
+| 11 quiz lessons absent from the offline UI | Resolved | Archive downloaded 2026-12-11 with `quiz: false`; `skippedItems` recorded 7 quiz-type items as "use --quiz". `--sync-missing` re-crawled and downloaded 11 quiz pages; rescan produced 39 quizzes / 192 questions; course 24 shows 11 quiz lessons with real questions. |
+| Production appeared to lack quiz/notebook support | Ruled out | DGNAS was already running the 2026-12-18 image with quiz parsing and JupyterLab. The gap was resource-level, not code deployment. |
+| Refresh could destroy the crawl cache when cookies were expired | Resolved | `_refresh_cache` now renames cache files to `.prev` and restores them if the crawl raises. Restored from the NAS copy after the observed failure. |
+| No notebooks for this certificate | Open — source limitation | Refreshed crawl inventory has 0 `.ipynb` and 0 ZIP supplement references. Notebook UI/launch works on courses that ship notebook ZIPs (course 15 lesson 1150, verified live). |
+| 191 assessment items unavailable | Open — account/source restriction | `ungradedLti` (67 unsupported), `ungradedWidget` (34 unknown), `coach` (8 unknown), `gradedLti` (1 unknown) and 81 locked `staffGraded`/`ungradedAssignment` items are reported in `skippedItems`; nothing fabricated. |

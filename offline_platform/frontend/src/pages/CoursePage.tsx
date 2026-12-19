@@ -1,15 +1,26 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { fetchCourse, type Lesson } from '../api';
+import { fetchCourse, syncCourseResources, type Lesson } from '../api';
 import { groupLessons } from '../lib/lessonGroups';
 import { CourseThumb, ErrorPanel, ProgressBar, Spinner, TypeBadge } from '../components/ui';
 
 export function CoursePage() {
   const { courseId = '' } = useParams();
+  const queryClient = useQueryClient();
   const course = useQuery({
     queryKey: ['course', courseId],
     queryFn: () => fetchCourse(courseId),
     enabled: Boolean(courseId),
+  });
+  const sync = useMutation({
+    mutationFn: () => {
+      const url = course.data?.source_url;
+      if (!url) throw new Error('This course has no Coursera source URL');
+      return syncCourseResources({ url });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['downloads'] });
+    },
   });
 
   if (course.isLoading) return <div className="mx-auto max-w-5xl px-4 py-8"><Spinner /></div>;
@@ -74,11 +85,29 @@ export function CoursePage() {
               {data.completed_count > 0 || data.last_lesson_id ? 'Resume learning' : 'Start learning'}
             </Link>
             {data.source_url ? (
-              <a className="btn-secondary" href={data.source_url} target="_blank" rel="noreferrer noopener">
-                Coursera page
-              </a>
+              <>
+                <a className="btn-secondary" href={data.source_url} target="_blank" rel="noreferrer noopener">
+                  Coursera page
+                </a>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => sync.mutate()}
+                  disabled={sync.isPending}
+                >
+                  {sync.isPending ? 'Syncing…' : 'Sync missing resources'}
+                </button>
+              </>
             ) : null}
           </div>
+          {sync.isError ? (
+            <p className="mt-2 text-xs text-red-600">Sync failed: {String(sync.error)}</p>
+          ) : null}
+          {sync.isSuccess ? (
+            <p className="mt-2 text-xs text-emerald-600">
+              Resource sync started. Track it in Active Downloads.
+            </p>
+          ) : null}
         </div>
       </section>
 

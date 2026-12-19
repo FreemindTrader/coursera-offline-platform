@@ -77,6 +77,19 @@ class CommandTests(unittest.TestCase):
         self.assertIn('--download-reading-audio', command)
         self.assertEqual(command[-2:], ['--subtitles', 'en'])
 
+    def test_sync_missing_builds_resource_level_command(self):
+        job = DownloadJob(slug='demo', spec=False, destination=r'C:\Coursera\Archive')
+        command = downloads.build_command(
+            job,
+            python='python',
+            cookies_path='cookies.txt',
+            options={'sync_missing': True},
+            script=Path('dl_coursera_run.py'),
+        )
+        self.assertIn('--quiz', command)
+        self.assertIn('--sync-missing', command)
+        self.assertNotIn('--download-reading-audio', command)
+
 
 class JobLifecycleTests(unittest.TestCase):
     @classmethod

@@ -153,6 +153,7 @@ class DownloadOptions(BaseModel):
     quizzes: bool = False
     reading_audio: bool = False
     subtitles: str | None = None
+    sync_missing: bool = False
 
 
 class DownloadCreate(BaseModel):

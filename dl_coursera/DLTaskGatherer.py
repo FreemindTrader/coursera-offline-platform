@@ -59,6 +59,10 @@ class DLTaskGatherer:
         self._file_tasks = []
         self._playlist_entries = []
         self.audio_manifest = []
+        # Populated by gather(); used by resource-sync reporting so generated
+        # HTML resources (quizzes, readings) are counted as well as URL tasks.
+        self.file_task_count = 0
+        self.created_file_count = 0
 
     def gather(self):
         (self._gather_spec if self._soc['type'] == 'Spec' else self._gather_course)(
@@ -71,6 +75,7 @@ class DLTaskGatherer:
                 zf.extractall(_dir)
             logging.info('new directory tree: %s' % _dir)
 
+        self.file_task_count = len(self._file_tasks)
         for _ in self._file_tasks:
             data = _['data']
             filename = _['filename']
@@ -78,6 +83,7 @@ class DLTaskGatherer:
                 os.makedirs(os.path.dirname(filename), exist_ok=True)
                 with open(filename, 'wb') as ofs:
                     ofs.write(data)
+                self.created_file_count += 1
                 logging.info('new file: %s' % filename)
 
         return self._dl_tasks

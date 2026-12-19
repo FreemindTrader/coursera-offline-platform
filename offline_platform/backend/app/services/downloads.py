@@ -80,8 +80,12 @@ def build_command(
         command.append('--spec')
     if cookies_path:
         command.extend(['--cookies', cookies_path])
-    if options.get('quizzes'):
+    # A resource sync needs the quiz inventory even when the caller did not set
+    # the separate "include quizzes" option explicitly.
+    if options.get('sync_missing') or options.get('quizzes'):
         command.append('--quiz')
+    if options.get('sync_missing'):
+        command.append('--sync-missing')
     if options.get('reading_audio'):
         command.append('--download-reading-audio')
     subtitles = str(options.get('subtitles') or '').strip()

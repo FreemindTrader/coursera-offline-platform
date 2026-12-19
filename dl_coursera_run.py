@@ -45,7 +45,27 @@ def _options_for_cache(args):
     return {
         'quiz': args.get('quiz', False),
         'download_reading_audio': args.get('download_reading_audio', False),
+        'sync_missing': bool(args.get('sync_missing', False)),
     }
+
+
+def _file_json_resource_sync(outdir, slug):
+    return os.path.join(_dir_cache(outdir, slug), 'resource-sync.json')
+
+
+def _missing_dl_tasks(tasks):
+    """Return tasks whose target file is absent or empty.
+
+    This is the resource-level completeness check used by ``--sync-missing``.
+    An existing non-empty file is never re-downloaded, regardless of the
+    course-level completion flag or crawl cache age.
+    """
+    missing = []
+    for task in tasks:
+        filename = task.get('filename') or ''
+        if not filename or not os.path.isfile(filename) or os.path.getsize(filename) == 0:
+            missing.append(task)
+    return missing
 
 
 def _parse_subtitles(value):
@@ -73,26 +93,55 @@ def _refresh_cache(outdir, slug, args):
         except (OSError, ValueError):
             pass
 
-    if old_options == options:
+    # A sync always refreshes the inventory: resources may have appeared since
+    # the original download (for example quizzes added to the source course).
+    if old_options == options and not options.get('sync_missing'):
         return
 
     file_pkl = _file_pkl_crawl(outdir, slug)
     cache_files = {file_pkl, change_ext(file_pkl, 'json')}
 
     crawl_options = ('quiz', 'download_reading_audio')
-    if old_options is not None and all(
-        old_options.get(key) == options[key] for key in crawl_options
+    if (
+        not options.get('sync_missing')
+        and old_options is not None
+        and all(old_options.get(key) == options[key] for key in crawl_options)
     ):
         cache_files = set()
 
+    # Keep the previous inventory recoverable. A crawl can fail (expired
+    # cookies, network outage) after invalidation; deleting the cache outright
+    # would leave a previously downloaded course without its source of truth.
     for filename in cache_files:
-        try:
-            os.remove(filename)
-        except FileNotFoundError:
-            pass
+        if os.path.exists(filename):
+            try:
+                os.replace(filename, filename + '.prev')
+            except OSError:
+                pass
 
     with open(options_file, 'w', encoding='UTF-8') as ofs:
         json.dump(options, ofs, indent=4)
+
+
+def _prev_cache_files(outdir, slug):
+    file_pkl = _file_pkl_crawl(outdir, slug)
+    return (file_pkl, change_ext(file_pkl, 'json'))
+
+
+def _restore_prev_cache(outdir, slug):
+    """Put the pre-invalidation cache back when a fresh crawl could not run."""
+    for filename in _prev_cache_files(outdir, slug):
+        previous = filename + '.prev'
+        if os.path.exists(previous):
+            os.replace(previous, filename)
+
+
+def _clear_prev_cache(outdir, slug):
+    for filename in _prev_cache_files(outdir, slug):
+        try:
+            os.remove(filename + '.prev')
+        except FileNotFoundError:
+            pass
 
 
 def crawl(
@@ -176,7 +225,12 @@ def crawl(
 
 
 def gather_dl_tasks(
-    outdir, soc, subtitle_langs=None, download_reading_audio=False, return_manifest=False
+    outdir,
+    soc,
+    subtitle_langs=None,
+    download_reading_audio=False,
+    return_manifest=False,
+    return_gatherer=False,
 ):
     gatherer = DLTaskGatherer(
         soc=soc,
@@ -185,6 +239,8 @@ def gather_dl_tasks(
         download_reading_audio=download_reading_audio,
     )
     dl_tasks = gatherer.gather()
+    if return_gatherer:
+        return dl_tasks, gatherer.audio_manifest, gatherer
     if return_manifest:
         return dl_tasks, gatherer.audio_manifest
     return dl_tasks
@@ -508,6 +564,14 @@ def main():
         help='include quizzes',
     )
     parser.add_argument(
+        '--sync-missing',
+        action='store_true',
+        help=(
+            'refresh the resource inventory and download only missing files '
+            '(implies --quiz; existing media is never re-downloaded)'
+        ),
+    )
+    parser.add_argument(
         '--subtitles',
         metavar='LANGUAGES',
         default=None,
@@ -676,19 +740,28 @@ def main():
 
     outdir = args['outdir']
     slug = args['slug']
+    if args.get('sync_missing'):
+        # Quizzes can only be discovered when the crawler is told to include them.
+        args['quiz'] = True
     os.makedirs(_dir_cache(outdir, slug), exist_ok=True)
 
     config_logger(_file_log(outdir, slug))
     _refresh_cache(outdir, slug, args)
 
-    soc = crawl(
-        args['cookies'],
-        slug,
-        outdir,
-        args['spec'],
-        args['quiz'],
-        args['download_reading_audio'],
-    )
+    try:
+        soc = crawl(
+            args['cookies'],
+            slug,
+            outdir,
+            args['spec'],
+            args['quiz'],
+            args['download_reading_audio'],
+        )
+    except Exception:
+        # A failed refresh must not destroy the inventory of an existing course.
+        _restore_prev_cache(outdir, slug)
+        raise
+    _clear_prev_cache(outdir, slug)
 
     if (
         args['export_media_library']
@@ -715,16 +788,59 @@ def main():
                     exc,
                 )
 
-    dl_tasks, audio_manifest = gather_dl_tasks(
+    dl_tasks, audio_manifest, gatherer = gather_dl_tasks(
         outdir,
         soc,
         args['subtitles'],
         args['download_reading_audio'],
         return_manifest=True,
+        return_gatherer=True,
     )
+
+    sync_report = None
+    if args.get('sync_missing'):
+        # URL-backed tasks (video/subtitle/audio/assets) and generated file
+        # tasks (quiz and reading HTML) are both part of the resource inventory.
+        url_candidates = len(dl_tasks)
+        file_candidates = gatherer.file_task_count
+        created_files = gatherer.created_file_count
+        dl_tasks = _missing_dl_tasks(dl_tasks)
+        missing_url = len(dl_tasks)
+        sync_report = {
+            'slug': slug,
+            'mode': 'sync-missing',
+            'url_candidates': url_candidates,
+            'file_candidates': file_candidates,
+            'created_files': created_files,
+            'skipped_existing': (
+                (url_candidates - missing_url) + (file_candidates - created_files)
+            ),
+            'missing': missing_url + created_files,
+        }
+        logging.info(
+            '[resource-sync] %d URL task(s), %d generated file(s): '
+            '%d already present, %d missing',
+            url_candidates, file_candidates,
+            sync_report['skipped_existing'], sync_report['missing'],
+        )
 
     download_failures = download(dl_tasks)
     _report_download_failures(download_failures)
+
+    if sync_report is not None:
+        sync_report['downloaded'] = sync_report['missing'] - len(download_failures)
+        sync_report['failed'] = len(download_failures)
+        report_path = _file_json_resource_sync(outdir, slug)
+        with open(report_path, 'w', encoding='UTF-8') as ofs:
+            json.dump(sync_report, ofs, indent=2)
+        print(
+            'Resource sync: %d missing, %d downloaded, %d skipped existing, %d failed -> %s'
+            % (
+                sync_report['missing'], sync_report['downloaded'],
+                sync_report['skipped_existing'], sync_report['failed'], report_path,
+            ),
+            file=sys.stderr, flush=True,
+        )
 
     _postprocess_reading_audio(
         audio_manifest,

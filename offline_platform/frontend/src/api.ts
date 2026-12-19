@@ -330,6 +330,16 @@ export function createDownload(body: {
   return apiSend('/api/downloads', 'POST', body);
 }
 
+export function syncCourseResources(body: {
+  url: string;
+  destination?: string;
+}): Promise<DownloadJob> {
+  return apiSend('/api/downloads/sync-missing', 'POST', {
+    ...body,
+    options: { quizzes: true, reading_audio: true, subtitles: '', sync_missing: true },
+  });
+}
+
 export function cancelDownload(id: number): Promise<DownloadJob> {
   return apiSend(`/api/downloads/${id}/cancel`, 'POST');
 }

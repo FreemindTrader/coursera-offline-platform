@@ -51,6 +51,31 @@ def create_download(payload: DownloadCreate, db: Session = Depends(get_db)) -> D
     return _out(job)
 
 
+@router.post('/sync-missing', response_model=DownloadOut, status_code=201)
+def sync_missing_resources(payload: DownloadCreate, db: Session = Depends(get_db)) -> DownloadOut:
+    """Start an idempotent resource sync for an already downloaded course.
+
+    The downloader refreshes the course inventory with quizzes enabled and
+    downloads only files that are absent locally. Existing videos, subtitles,
+    notes and learning progress are never removed or re-downloaded.
+    """
+    options = payload.options.model_dump()
+    options['quizzes'] = True
+    options['sync_missing'] = True
+    try:
+        job, created = service.create_job_or_existing(
+            db,
+            url=payload.url,
+            destination=payload.destination,
+            options=options,
+        )
+    except service.DownloadError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if created:
+        service.start_job(job.id)
+    return _out(job)
+
+
 @router.get('', response_model=list[DownloadOut])
 def list_downloads(db: Session = Depends(get_db)) -> list[DownloadOut]:
     jobs = db.scalars(select(DownloadJob).order_by(DownloadJob.id.desc()).limit(50)).all()

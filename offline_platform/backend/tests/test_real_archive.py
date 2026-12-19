@@ -53,11 +53,15 @@ class RealArchiveImportTests(unittest.TestCase):
             unavailable = session.query(Lesson).filter(Lesson.available.is_(False)).count()
             videos = session.query(Lesson).filter(Lesson.lesson_type == 'video').count()
             readings = session.query(Lesson).filter(Lesson.lesson_type == 'reading').count()
+            quizzes = session.query(Lesson).filter(Lesson.lesson_type == 'quiz').count()
         self.assertEqual(total, online_items + withheld_items)
         self.assertEqual(unavailable, withheld_items)
         self.assertEqual(videos, 110)
         self.assertEqual(readings, 110)
-        self.assertLessEqual(self.lesson_types, {'video', 'reading', 'unavailable'})
+        self.assertEqual(quizzes, 11)
+        self.assertLessEqual(
+            self.lesson_types, {'video', 'reading', 'unavailable', 'quiz'}
+        )
 
     def test_collection_metadata_is_real(self):
         for course in self.courses:

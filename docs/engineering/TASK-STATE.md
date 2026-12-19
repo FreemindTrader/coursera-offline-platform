@@ -1549,3 +1549,55 @@ deployment and live verification (2026-12-18)".
   `Infrastructure/SECURITY-CREDENTIALS-dgnas.md` from `Infrastructure/247-8612-DGNAS-ACCESS.md`,
   `Infrastructure/246-8612-DGNAS-OVERVIEW.md` and a dated update note in
   `Security/902-9999-SSH-ACCESS.md`; no secret was duplicated.
+
+## 2026-12-19 — Missing quizzes/notebooks on IBM Agentic AI (resource sync)
+
+Completion state: `INTEGRATION VERIFIED` locally and on DGNAS (`PRODUCTION
+VERIFIED` by deployment evidence). Full record:
+`docs/engineering/RESOURCE-SYNC-IMPLEMENTATION.md`.
+
+Starting state: `main` @ `37cc631`, clean. SOP-000/001/002/003/004/005/010 and
+governance read before work; Layer B/C read first.
+
+Root cause: `ibm-rag-and-agentic-ai` was downloaded 2026-12-11 with
+`quiz: false`; quiz items were skipped by the crawler and no notebook ZIPs
+exist in the source. DGNAS already ran the 2026-12-18 quiz/Jupyter build
+(image `sha256:77170a5eb787…`), so deployment was not the cause.
+
+Implemented:
+- `dl_coursera_run.py --sync-missing` with resource-level completeness,
+  forced fresh inventory, idempotent downloads and `.cache/resource-sync.json`.
+- Cache invalidation now preserves the previous inventory as `.prev` and
+  restores it when a crawl fails (expired cookies/network).
+- `DLTaskGatherer` counts generated HTML files separately from URL tasks.
+- Backend `DownloadOptions.sync_missing`, `build_command` flags and
+  `POST /api/downloads/sync-missing`; no DB migration.
+- Frontend `syncCourseResources` and a "Sync missing resources" action on the
+  course page; existing downloads polling shows progress.
+- Regression tests: `test_resource_sync.py`, CLI command test, `CoursePage`
+  sync-button test; stale expectations updated in `test_reading_audio.py` and
+  `test_real_archive.py` for the new option key and the now-present quizzes.
+
+Verification executed:
+- CLI `python -m unittest discover -s test -t .` → `Ran 108 tests`,
+  `OK (skipped=2)`.
+- Backend `python -m unittest discover -s tests -t .` → `Ran 160 tests`, `OK`.
+- Frontend `npm test` → 10 files / 60 tests passed; `npm run build` exit 0.
+- Local sync: 11 quiz HTML files created; all 11 parsed to 59 questions with 0
+  warnings; repeat sync `0 missing, 489 skipped existing`.
+- Production: backup `platform-20261219-081003.db` (`integrity_check=ok`);
+  source SHA-256 parity on 12 changed files; image rebuilt as
+  `sha256:555bf558d93d573ed053a5f11965c28dc8944a25cd34ee341eab47901d450985`;
+  sync `11 missing, 11 downloaded, 478 skipped existing, 0 failed`; rescan
+  `quizzes=39, quiz_questions=192, errors=[]`; course 24 has 11 quiz lessons.
+- Live browser: ungraded banner, readable questions/options in module order,
+  no page errors; notebook lesson 1150 still `ready` with Launch Lab visible.
+- Regression: video Range 206/1024 bytes, subtitle 200, lesson_progress 39 and
+  course_state 6 unchanged.
+
+Residual limitations:
+- No notebooks exist in this certificate's source inventory; notebook feature
+  verified on course 15 only.
+- 191 assessment items are locked/unsupported by the downloader/account and
+  are reported in `skippedItems`; none fabricated.
+- Downloaded quizzes are ungraded self-review; no official answer data exists.
