@@ -48,19 +48,37 @@ class RealArchiveImportTests(unittest.TestCase):
                 for lesson in module.get('lessons') or []
             )
             withheld_items += len(course.get('skippedItems') or [])
+        def count_type(node, name):
+            if isinstance(node, dict):
+                return (1 if node.get('type') == name else 0) + sum(
+                    count_type(value, name) for value in node.values()
+                )
+            if isinstance(node, list):
+                return sum(count_type(value, name) for value in node)
+            return 0
+
+        online_quizzes = count_type(crawl, 'Quiz')
+        lti_path = ARCHIVE / '.cache' / 'lti-notebooks.json'
+        lti = (
+            json.loads(lti_path.read_text(encoding='utf-8'))
+            if lti_path.exists() else {'downloaded': 0}
+        )
         with support.session() as session:
             total = session.query(Lesson).count()
             unavailable = session.query(Lesson).filter(Lesson.available.is_(False)).count()
             videos = session.query(Lesson).filter(Lesson.lesson_type == 'video').count()
             readings = session.query(Lesson).filter(Lesson.lesson_type == 'reading').count()
             quizzes = session.query(Lesson).filter(Lesson.lesson_type == 'quiz').count()
-        self.assertEqual(total, online_items + withheld_items)
+            notebooks = session.query(Lesson).filter(Lesson.lesson_type == 'notebook').count()
+        self.assertEqual(total, online_items + withheld_items + lti['available'])
         self.assertEqual(unavailable, withheld_items)
         self.assertEqual(videos, 110)
         self.assertEqual(readings, 110)
-        self.assertEqual(quizzes, 11)
+        self.assertEqual(quizzes, online_quizzes)
+        self.assertEqual(notebooks, lti['available'])
         self.assertLessEqual(
-            self.lesson_types, {'video', 'reading', 'unavailable', 'quiz'}
+            self.lesson_types,
+            {'video', 'reading', 'unavailable', 'quiz', 'notebook'},
         )
 
     def test_collection_metadata_is_real(self):

@@ -274,9 +274,12 @@ Evidence collected on the NAS on 2026-12-18 (tokens redacted in all output).
   still fail in offline execution by design; the AIF360 case was handled by
   preinstalling the dependency and dataset at image build time, which required
   internet during the image build only.
-- Only ZIP attachments containing `.ipynb` are expanded. Truly external
-  workspace-only labs (`ungradedLab` without a ZIP supplement) are not covered;
-  those remain labelled "Not downloaded" by the completeness audit.
+- Only ZIP attachments containing `.ipynb` are expanded. LTI labs whose
+  authorized description returns an `.ipynb` URL are now fetched by
+  `--sync-missing` and stored as ZIP supplements (seven IBM RAG notebooks);
+  other workspace-only labs (`ungradedLab` without an accessible ZIP or
+  authorized notebook URL) remain labelled "Not downloaded" by the completeness
+  audit.
 - JupyterLab is reachable only at the private NAS address `10.86.12.88:8888`
   with token authentication; it is not exposed publicly and not behind the
   platform reverse proxy. Any change to the NAS LAN IP requires updating

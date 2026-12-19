@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from dl_coursera.lti_notebooks import notebook_urls_from_description
 from dl_coursera_run import (
     _missing_dl_tasks,
     _options_for_cache,
@@ -39,6 +40,17 @@ class ResourceSyncTests(unittest.TestCase):
     def test_sync_is_recorded_in_crawl_options(self):
         self.assertTrue(_options_for_cache({'sync_missing': True})['sync_missing'])
         self.assertFalse(_options_for_cache({'sync_missing': False})['sync_missing'])
+
+    def test_lti_description_yields_distinct_notebook_urls(self):
+        payload = {
+            'description': (
+                'Open https://cf-courses-data.static.labs.skills.network/abc/Hello%20World-v1.ipynb '
+                'or https://cf-courses-data.static.labs.skills.network/abc/Hello%20World-v1.ipynb'
+            )
+        }
+        urls = notebook_urls_from_description(payload)
+        self.assertEqual(len(urls), 1)
+        self.assertIn('Hello%20World-v1.ipynb', urls[0])
 
     def test_failed_refresh_can_restore_previous_inventory(self):
         with tempfile.TemporaryDirectory() as tmp:

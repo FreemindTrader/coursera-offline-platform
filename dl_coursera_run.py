@@ -23,6 +23,7 @@ from dl_coursera.DLTaskGatherer import DLTaskGatherer
 from dl_coursera.Downloader import DownloaderBuiltin
 from dl_coursera.define import *
 from dl_coursera.media_export import cli as media_cli
+from dl_coursera.lti_notebooks import sync_lti_notebooks
 
 
 def _dir_cache(outdir, slug):
@@ -568,7 +569,8 @@ def main():
         action='store_true',
         help=(
             'refresh the resource inventory and download only missing files '
-            '(implies --quiz; existing media is never re-downloaded)'
+            '(implies --quiz and fetches authorized LTI lab notebooks; '
+            'existing media is never re-downloaded)'
         ),
     )
     parser.add_argument(
@@ -827,9 +829,30 @@ def main():
     download_failures = download(dl_tasks)
     _report_download_failures(download_failures)
 
+    lti_report = None
+    if args.get('sync_missing'):
+        try:
+            lti_report = sync_lti_notebooks(
+                cookies_file=args['cookies'],
+                outdir=outdir,
+                slug=slug,
+                is_spec=args['spec'],
+                soc=soc,
+            )
+            logging.info(
+                '[resource-sync] LTI notebooks: %d downloaded, %d skipped, %d unavailable',
+                lti_report['downloaded'],
+                lti_report['skipped'],
+                lti_report['unavailable'],
+            )
+        except Exception as exc:
+            logging.warning('[resource-sync] LTI notebook sync failed: %s', exc)
+
     if sync_report is not None:
         sync_report['downloaded'] = sync_report['missing'] - len(download_failures)
         sync_report['failed'] = len(download_failures)
+        if lti_report is not None:
+            sync_report['lti_notebooks'] = lti_report
         report_path = _file_json_resource_sync(outdir, slug)
         with open(report_path, 'w', encoding='UTF-8') as ofs:
             json.dump(sync_report, ofs, indent=2)

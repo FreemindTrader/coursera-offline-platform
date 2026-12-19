@@ -1,16 +1,29 @@
 # Task state
 
 Repository: `FreemindTrader/coursera-offline-platform` · Branch: `main`
-· Updated: 2026-12-18
+· Updated: 2026-12-19
 
-## Current objective — iOS port (completed implementation)
+## Current objective — authorized LTI notebook repair (completed local work)
 
-1. Implement the native SwiftUI iOS app mirroring the Android architecture
-   (offline-first catalog, device-key auth, download engine, offline progress
-   sync, AVPlayer playback with external subtitles, reading view, four-tab UI).
-2. CI pipeline producing an AltStore-ready unsigned IPA on GitHub Actions.
+1. Fetch Jupyter notebooks for `ibm-rag-and-agentic-ai` from authorized Coursera
+   LTI descriptions via `--sync-missing`, store them where the existing lab
+   extractor and importer can index them, and keep repeat syncs idempotent.
+2. Correct stale engineering records and commit locally. Push is not authorized.
 
 ## Completion state
+
+- Implementation: `IMPLEMENTED`; working tree based on parent commit `15df18d`
+  on `main` at the start of this continuation.
+- Automated tests: `TEST VERIFIED` — latest executed results in this
+  continuation: CLI 109 tests `OK (skipped=2)`, backend 160 tests `OK` in the
+  workspace `.venv-whisperx` after installing `backend/requirements.txt`,
+  frontend 60 tests passed, frontend build exit 0.
+- Integration/production evidence: `INTEGRATION VERIFIED` earlier in this task —
+  7 authorized LTI notebooks fetched, indexed and launchable on DGNAS. No new
+  deployment was performed in this continuation.
+- Push: not authorized and not performed.
+
+## Historical — iOS port (completed implementation)
 
 - Implementation: `IMPLEMENTED` (commits f4cf9bb…635ef72, `ios/` + workflow).
 - Automated tests: `TEST VERIFIED` — 49 XCTest tests, 0 failures on the GitHub
@@ -1595,9 +1608,76 @@ Verification executed:
 - Regression: video Range 206/1024 bytes, subtitle 200, lesson_progress 39 and
   course_state 6 unchanged.
 
-Residual limitations:
-- No notebooks exist in this certificate's source inventory; notebook feature
-  verified on course 15 only.
-- 191 assessment items are locked/unsupported by the downloader/account and
-  are reported in `skippedItems`; none fabricated.
+Residual limitations at this checkpoint (superseded by the LTI follow-up below):
+- The source inventory showed no notebooks; that conclusion was later disproved
+  by the user's authorized LTI lab URLs.
+- The original inventory reported 191 locked/unsupported assessment items; seven
+  authorized LTI notebooks were recovered later.
 - Downloaded quizzes are ungraded self-review; no official answer data exists.
+
+## 2026-12-19 — Authorized LTI lab notebooks (follow-up to resource sync)
+
+Completion state: `INTEGRATION VERIFIED` on DGNAS from earlier evidence in this
+task; `TEST VERIFIED` for the latest automated suites in this continuation.
+Full record: `docs/engineering/RESOURCE-SYNC-IMPLEMENTATION.md`.
+
+Starting state: `main` @ `15df18d` with four uncommitted code/test paths;
+SOP-000/001/004/005/009/010 and governance read before the continuation.
+
+Correction: the previous "no notebooks in this certificate" conclusion was
+wrong. The user supplied two authorized LTI lab URLs and their Skills Network
+`.ipynb` links, proving that authorized LTI descriptions exposed notebooks that
+the ordinary course-material inventory did not list.
+
+Implemented:
+- `dl_coursera/lti_notebooks.py` resolves the authenticated user id and queries
+  `onDemandLtiDescriptions.v1/{uid}~{course_id}~{item_id}` for `ungradedLti`
+  items. Only `.ipynb` URLs returned by Coursera are fetched; no URL is guessed.
+- Each valid notebook is stored as `lti-<item>-<name>.ipynb.zip` in a stable
+  item folder under its owning lesson, reusing `labs.extract_labs()` and the
+  existing importer.
+- `--sync-missing` calls the sync, logs counts, and writes
+  `.cache/lti-notebooks.json` plus `lti_notebooks` in `.cache/resource-sync.json`.
+- Existing non-empty ZIPs are skipped, making repeat syncs idempotent; HTTP 403
+  descriptions are counted unavailable and never fabricated.
+- Tests: `test_lti_description_yields_distinct_notebook_urls`; stale
+  `test_real_archive.py` expectations updated for notebook lessons and
+  `count_type(crawl, 'Quiz')`.
+
+Verification executed earlier in this task:
+- Local first sync: `available=7, downloaded=7, skipped=0, unavailable=58`.
+- Local repeat sync: `available=7, downloaded=0, skipped=7, unavailable=58`.
+- Isolated import: `notebook_resources=7`, `notebook_lessons=7`,
+  `quiz_lessons=18`.
+- Production rebuild image:
+  `sha256:ac7fa7803a7b076f7d0b83e10016083ffb42288456a9e6babda458edf397760e`.
+- Production sync: `SYNC_EXIT=0`, `created_files=7`, `missing=7`,
+  `downloaded=7`, `failed=0`, `lti_notebooks.available=7`, `downloaded=7`,
+  `skipped=0`, `unavailable=58`.
+- Production rescan: `courses=120, modules=547, lessons=7019,
+  resources=9015, quizzes=46, quiz_questions=233, errors=[]`.
+- API: course 19 `quizzes=7, notebooks=2`; course 24 `quizzes=11, notebooks=5`.
+  Lesson `38480` returned the real In-Context Learning notebook with
+  `missing=[]` and `environment=ready`.
+- Browser: notebook name visible, one Launch Lab button, `PAGE_ERRORS []`.
+
+Documentation corrected in this continuation:
+- `KNOWN-ISSUES.md`: blanket `ungradedLti` limitation and "no notebooks" issue
+  superseded; 58 HTTP 403 items and remaining unsupported items recorded.
+- `RESOURCE-SYNC-IMPLEMENTATION.md`: LTI design, local/production evidence,
+  limitations and new image added.
+- `DECISIONS.md`: authorized-endpoint, ZIP-supplement and idempotence decisions.
+- `JUPYTER-LABS-IMPLEMENTATION.md`: lab coverage limitation updated.
+- This `TASK-STATE.md` section and current header.
+
+Residual limitations:
+- 58 LTI items returned HTTP 403 for this account; no notebook was fabricated
+  for them.
+- Other workspace-only labs without an authorized notebook URL remain
+  unsupported.
+- Full execution of every notebook cell was not claimed; visibility, indexing,
+  readiness and launch were verified.
+- No new database backup was observed before the LTI-only rebuild; the earlier
+  `platform-20261219-081003.db` (`integrity_check=ok`) remains the recorded
+  pre-deployment backup.
+- Push, publish and deploy are not authorized in this continuation.

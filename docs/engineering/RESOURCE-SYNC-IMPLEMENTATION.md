@@ -9,7 +9,9 @@ Primary validation case: `ibm-rag-and-agentic-ai` (IBM RAG and Agentic AI
 Professional Certificate) on DGNAS / `10.86.12.88`.
 
 Status: `INTEGRATION VERIFIED` — all automated suites passed locally and the
-corrected image was deployed, synced and verified live on DGNAS.
+corrected image was deployed, synced and verified live on DGNAS. The later
+authorized-LTI-notebook repair is included below; its production image was
+`sha256:ac7fa7803a7b076f7d0b83e10016083ffb42288456a9e6babda458edf397760e`.
 
 ## Root cause
 
@@ -18,7 +20,9 @@ The course archive was downloaded on 2026-12-11 with
 items of types `staffGraded` / `ungradedAssignment` were therefore recorded in
 `skippedItems` with reason `quiz was not crawled or downloaded (use --quiz)`
 and never fetched. The archive contained 110 videos, 110 subtitles, 110 reading
-HTML files and **0** quiz pages and **0** `.ipynb`/ZIP supplements.
+HTML files and **0** quiz pages and **0** `.ipynb`/ZIP supplements. Those counts
+describe the 2026-12-11 starting archive; seven authorized LTI notebook ZIPs were
+added by the follow-up repair recorded below.
 
 Quiz parsing, quiz UI, notebook extraction and JupyterLab launching were
 already deployed to DGNAS on 2026-12-18 (image `sha256:77170a5e…`); they were
@@ -32,6 +36,15 @@ that had already been marked downloaded.
   target only), and writes `.cache/resource-sync.json` with the counts. Queries
   generated HTML resources (quizzes/readings) are counted separately from
   URL-backed tasks.
+- `dl_coursera/lti_notebooks.py` — after ordinary downloads, `--sync-missing`
+  resolves the authenticated user id and queries
+  `onDemandLtiDescriptions.v1/{uid}~{course_id}~{item_id}` for `ungradedLti`
+  items. Only `.ipynb` URLs returned by that authorized endpoint are fetched;
+  each notebook is validated as nbformat-style JSON and stored as a per-item
+  ZIP supplement under its owning lesson directory so the existing lab
+  extractor and importer index it without new database logic. Results are
+  written to `.cache/lti-notebooks.json` and embedded in
+  `.cache/resource-sync.json` as `lti_notebooks`.
 - `dl_coursera_run._refresh_cache()` — a sync always invalidates the crawl
   cache, because resources may have appeared since the original download.
   Previous `crawl.pkl`/`crawl.json` are renamed to `.prev` rather than deleted
@@ -59,21 +72,30 @@ that had already been marked downloaded.
 3. Generated HTML (quiz/reading) and URL-backed assets (video/subtitle/audio/
    image) are counted separately and both appear in the sync report.
 4. Unsupported, locked and source-restricted items are reported, never
-   fabricated. Notebook support only covers `.ipynb` inside downloaded ZIP
-   supplements; workspace-only labs remain "not downloaded".
+   fabricated. Notebook support covers `.ipynb` inside downloaded ZIP
+   supplements and authorized LTI lab notebook URLs returned by Coursera;
+   other workspace-only labs remain "not downloaded".
 5. A repeated sync must report zero missing resources and create no duplicate
    files or database rows.
 
 ## Local verification (2026-12-19)
 
-- `python -m unittest discover -s test -t .` → `Ran 108 tests`, `OK (skipped=2)`.
-- Backend `python -m unittest discover -s tests -t .` → `Ran 160 tests`, `OK`.
+- `python -m unittest discover -s test -t .` → `Ran 109 tests`, `OK (skipped=2)`
+  after the LTI test was added.
+- Backend `.venv-whisperx/Scripts/python.exe -m unittest discover -s tests -t .`
+  (from `offline_platform/backend`, with `requirements.txt` installed into the
+  workspace venv) → `Ran 160 tests`, `OK`.
 - Frontend `npm test` → 10 files / 60 tests passed; `npm run build` → exit 0.
 - CLI `--sync-missing` on `C:/Coursera/Archive/ibm-rag-and-agentic-ai`: first
   effective run downloaded 11 quiz pages; repeat run reported
   `0 missing, 0 downloaded, 489 skipped existing, 0 failed`.
 - All 11 downloaded quiz pages parsed with `services.quizzes.parse_quiz_html`:
   11 parsed, 59 questions, 0 warnings.
+- LTI notebook sync: first local run `available=7, downloaded=7, skipped=0,
+  unavailable=58`; repeat run `available=7, downloaded=0, skipped=7,
+  unavailable=58`, proving idempotence. The local archive contains seven
+  `lti-*.ipynb.zip` supplements, and an isolated import reported
+  `notebook_resources=7`, `notebook_lessons=7`, `quiz_lessons=18`.
 
 ## Production deployment and live verification (2026-12-19)
 
@@ -98,16 +120,49 @@ that had already been marked downloaded.
 - Regression: video Range request → HTTP 206 / 1,024 bytes; subtitle → HTTP 200;
   `lesson_progress` 39 and `course_state` 6 unchanged after deploy and rescan.
 
+### Authorized LTI notebook repair (same day follow-up)
+
+The earlier statement that this certificate had no notebooks was wrong. The
+user supplied two authorized LTI lab URLs and the corresponding Skills Network
+`.ipynb` links, proving that notebooks existed behind authorized LTI
+descriptions even though the course-material inventory showed none.
+
+- Rebuild image:
+  `sha256:ac7fa7803a7b076f7d0b83e10016083ffb42288456a9e6babda458edf397760e`.
+- Production sync: `SYNC_EXIT=0`, report `created_files=7`, `missing=7`,
+  `downloaded=7`, `failed=0`, with `lti_notebooks.available=7`,
+  `downloaded=7`, `skipped=0`, `unavailable=58`.
+- Fetched notebooks: `qwJb4` In-Context Learning and Prompt Templates;
+  `3Ev8z` Build Smarter AI Apps – Empower LLMs with LangChain; `IGRTX`
+  Hello World; `1zJeW` LLM-Powered Data Science; `fnPFl` Interactive
+  Tool-Calling Agent; `HTXhz` Tool-Calling; `W5qms` Chat With Your DataFrame
+  Using LangChain.
+- Rescan after LTI sync: `courses=120, modules=547, lessons=7019,
+  resources=9015, quizzes=46, quiz_questions=233, skipped=[], errors=[]`.
+- API: course 19 showed `quizzes=7, notebooks=2`; course 24 showed
+  `quizzes=11, notebooks=5`. Lesson `38480` returned
+  `In-Context Learning and Prompt Templates-v3-GenAIcourse.ipynb` with
+  `missing=[]` and `environment=ready`.
+- Browser check: notebook name visible, one Launch Lab button, `PAGE_ERRORS []`.
+  Screenshot: `C:/Users/tonyfreemind.SERVER2025/CodeBuddy/20261210073835-dppeqcaj/evidence-lti-notebook-production.png`.
+
 ## Limitations
 
-- For `ibm-rag-and-agentic-ai` the source inventory contains **no** `.ipynb`
-  and no ZIP supplement with notebooks, so no notebooks could be downloaded.
-  Notebook rendering/launching works on courses that do ship notebook ZIPs
-  (verified on course 15, `AIF360-tutorial.ipynb`).
-- Of the assessment items in this certificate, 81 are locked for this account
-  or unsupported by the downloader (`ungradedLti`, `ungradedWidget`, `coach`,
-  `gradedLti`, locked `staffGraded`/`ungradedAssignment`). They are reported in
-  `skippedItems` and were not fabricated.
+- The original course-material inventory still contains no `.ipynb` or ZIP
+  supplement references. The seven notebooks now present were obtained only
+  from authorized LTI descriptions; 58 LTI items returned HTTP 403 and were
+  counted unavailable. Other workspace-only labs without an authorized
+  notebook URL remain "not downloaded".
+- Remaining assessment items that are locked for this account or unsupported by
+  the downloader (`ungradedWidget`, `coach`, `gradedLti`, locked
+  `staffGraded`/`ungradedAssignment`, and LTI items without an accessible
+  notebook) are reported in `skippedItems` and were not fabricated.
+- Notebook cells that require runtime internet still fail offline by design;
+  the verified check was notebook visibility, indexing, environment readiness
+  and launch-button availability, not full execution of every lab cell.
+- No new database backup was observed before the LTI-only rebuild; the earlier
+  `/data/app/backups/platform-20261219-081003.db` (`integrity_check=ok`)
+  remains the recorded pre-deployment backup from the first rebuild.
 - Downloaded quizzes never contain official answer keys, thresholds or
   feedback; the UI correctly runs them as ungraded self-review.
 - A sync needs a valid authorized Coursera cookie; the platform validates it
