@@ -1,26 +1,27 @@
 # Task state
 
 Repository: `FreemindTrader/coursera-offline-platform` · Branch: `main`
-· Updated: 2026-12-19
+· Updated: 2026-12-20
 
-## Current objective — authorized LTI notebook repair (completed local work)
+## Current objective — all-course quiz and lab repair (completed)
 
-1. Fetch Jupyter notebooks for `ibm-rag-and-agentic-ai` from authorized Coursera
-   LTI descriptions via `--sync-missing`, store them where the existing lab
-   extractor and importer can index them, and keep repeat syncs idempotent.
-2. Correct stale engineering records and commit locally. Push is not authorized.
+Make sure every course in the DGNAS archive (48 collections, 150 imported
+courses) has its quizzes and notebook labs downloaded and visible, fix the
+importer/labs/UI defects found while doing so, verify every quiz and notebook
+through the live API, and record the result. Push is not authorized.
 
 ## Completion state
 
-- Implementation: `IMPLEMENTED` and committed locally as
-  `bb825175c111bb6e55841221a75bd9dd33d7b14e` on `main` (parent `15df18d`).
-- Automated tests: `TEST VERIFIED` — latest executed results in this
-  continuation: CLI 109 tests `OK (skipped=2)`, backend 160 tests `OK` in the
-  workspace `.venv-whisperx` after installing `backend/requirements.txt`,
-  frontend 60 tests passed, frontend build exit 0.
-- Integration/production evidence: `INTEGRATION VERIFIED` earlier in this task —
-  7 authorized LTI notebooks fetched, indexed and launchable on DGNAS. No new
-  deployment was performed in this continuation.
+- Implementation: `IMPLEMENTED` and committed locally as `a9bb89f` on `main`
+  (parent `fa40c8a`).
+- Automated tests: `TEST VERIFIED` — CLI 112 tests `OK (skipped=2)`, backend
+  164 tests `OK`, frontend 10 files / 60 tests passed, frontend build exit 0.
+- Deployment: `INTEGRATION VERIFIED` — image `sha256:dc33b4f1…` running on
+  DGNAS (`http://10.86.12.88:8484`), health `courses=150, lessons=9345`.
+- Live verification: `quiz_lessons=506 quiz_ok=506 quiz_failures=0
+  quiz_withheld=0`; `notebook_lessons=27 notebook_ok=27
+  notebook_failures=0`; rescan `courses=150 modules=726 lessons=9345
+  resources=12999 quizzes=506 quiz_questions=2894 skipped=[] errors=[]`.
 - Push: not authorized and not performed.
 
 ## Historical — iOS port (completed implementation)
@@ -1681,3 +1682,113 @@ Residual limitations:
   `platform-20261219-081003.db` (`integrity_check=ok`) remains the recorded
   pre-deployment backup.
 - Push, publish and deploy are not authorized in this continuation.
+
+## 2026-12-20 — All-course quiz and lab repair (all 48 archive collections)
+
+Completion state: `INTEGRATION VERIFIED` on DGNAS (`10.86.12.88`).
+Implementation committed locally as `a9bb89f` (parent `fa40c8a`); push and
+deploy-source publishing are not authorized and were not performed. Deployment
+of rebuilt images to DGNAS was authorized and executed.
+
+Starting state: `main` @ `fa40c8a`, 18 modified files from the earlier repair
+continuation. SOP-000/001/002/003/004/005/009/010 and governance were read
+earlier in this task; Layer B/C read before continuing.
+
+Goal: make sure every archived course has its quizzes and notebook labs
+downloaded and visible in the platform, using only authorized Coursera URLs;
+never fabricate quizzes, notebooks, datasets or answer keys.
+
+Implemented in `a9bb89f`:
+- `offline_platform/backend/app/services/importer.py` — `_fallback_lesson_type()`;
+  a declared `quiz` lesson is kept only with a reading `.html/.htm` resource;
+  re-import of a `quiz` lesson with resources but no parsed `Quiz` falls back
+  to the real media kind; missing quiz items with no files stay
+  `quiz`/unavailable.
+- `offline_platform/backend/app/services/labs.py` — `_referenced_files()` only
+  counts filenames near real file-access calls, maps remote URLs to basenames,
+  and excludes files the notebook writes itself (write/append/exclusive
+  `open(...)`, even if read back).
+- `dl_coursera/lti_notebooks.py` — `_data_assets()` downloads `.csv/.tsv/.json/
+  .txt` URLs found in notebook cells into the notebook ZIP by basename (max
+  20 MB, atomic `.part`); existing notebook bytes are reused; report adds
+  `assets_downloaded`, `asset_failures` and per-item `assets`.
+- `offline_platform/backend/app/services/downloads.py` — `_cancelled.get(job_id)`
+  on a `set` caused `AttributeError` on exit code 1, killing the job thread and
+  leaving jobs stuck `running`; changed to `job_id in _cancelled`; `_update()`
+  retries transient SQLite `OperationalError` up to 5 times.
+  `database.py` SQLite timeout 20 s → 60 s.
+- `dl_coursera_run.py` — `_report_download_failures()` accepts dict/tuple/
+  object/string entries and non-string tracebacks; `_announce_newer_version()`
+  is non-fatal and `get_latest_app_version()` / `misc.py` has a 10 s timeout.
+- `offline_platform/frontend/src/components/LessonView.tsx` — notebook-only
+  lessons render Launch Lab as the primary content instead of
+  `<UnavailableMedia>`.
+- Tests: `test/test_resource_sync.py`, `test_downloads.py`, `test_importer.py`,
+  `test_labs.py`, `test_quizzes.py`, `LessonView.test.tsx`.
+
+Archive repair executed on DGNAS:
+- All 48 archive collections audited via `.cache/crawl.json` `skippedItems`;
+  every archive with quiz-containing skipped items was synced with
+  `POST /api/downloads/sync-missing` (authorized Coursera URLs). Final audit:
+  48 archives with cache, 0 `--quiz`-skipped items remaining.
+- First sync of `chatgpt-free-ai-tools-to-excel` and
+  `chatgpt-gpt-zapier-excel-at-automation` (jobs 81/82, concurrent at 01:05
+  UTC) hit transient `QueryState` HTTP 400 / JSON errors for 4
+  `prompt-engineering` quizzes (course 69 lesson 3782; course 72 lessons
+  3840/3846/3866). A failed quiz task leaves the quiz empty, so the report
+  showed `failed=0` and did not re-emit the files. Sequential re-syncs (jobs
+  126/127) re-crawled and downloaded them: `missing=16, downloaded=16,
+  failed=0` and `missing=15, downloaded=15, failed=0`; the 4 lessons now have
+  reading HTML and parsed quizzes (2/3/2/2 questions).
+- Final rescan: `courses=150, modules=726, lessons=9345, resources=12999,
+  quizzes=506, quiz_questions=2894, skipped=[], errors=[]`.
+- Live API verification over all 150 courses: `quiz_lessons=506, quiz_ok=506,
+  quiz_failures=0, quiz_withheld=0` (2,894 questions);
+  `notebook_lessons=27, notebook_ok=27, notebook_failures=0`, all
+  `environment=ready`.
+- Notebook data assets fetched for IBM RAG (3 new CSVs); notebook reports now
+  list only real missing inputs: lesson 1197 `aavail-streams.csv` (the
+  Coursera ZIP genuinely lacks the file; not copied from another lab).
+
+Deployment and backups on DGNAS:
+- Database backups before rebuilds:
+  `/data/app/backups/platform-20261220-083235.db` and
+  `/data/app/backups/platform-20261220-101126.db`, both `integrity ok`.
+- Images built/deployed in order: `sha256:3cc60bfb…` (importer/labs/LessonView),
+  `sha256:4ec74f67…` (failure-report fix), `sha256:de5910af…` (all-archive
+  fixes, labs write-mode filter, version guard, `_update` retry, DB timeout),
+  `sha256:cf55272a…` (exclude notebook-written outputs), `sha256:dc33b4f1…`
+  (`_cancelled` fix; currently running). Container `coursera-offline-platform`,
+  health `{"status":"ok","courses":150,"lessons":9345}`.
+- Source parity: all 13 changed runtime/backend/frontend files match SHA-256 on
+  the NAS; only `test/test_resource_sync.py` is an older root-owned copy there
+  (tests are not executed on the NAS).
+
+Verification executed (local):
+- CLI `python -m unittest discover -s test -t .` → `Ran 112 tests`,
+  `OK (skipped=2)`.
+- Backend `"<workspace>/.venv-whisperx/Scripts/python.exe" -m unittest discover
+  -s tests -t .` (cwd `offline_platform/backend`) → `Ran 164 tests`, `OK`.
+- Frontend `npm test` → 10 files / 60 tests passed; `npm run build` exit 0
+  (frontend unchanged since that run; later edits were backend/downloader/doc).
+- `git diff --check` → exit 0 (CRLF notices only).
+
+Residual limitations:
+- `aavail-streams.csv` is missing from Coursera's
+  `Performance_Business_Metrics-case-study-Local.zip` (lesson 1197); lab still
+  launches (`environment=ready`) and reports only this missing input.
+- 9 external-link downloads in `langchain-ai-engineer` fail permanently
+  (TypeSafe share links, Wikipedia 403, Medium, pinned GitHub raw 404); not
+  quizzes/labs and nothing fabricated. One source 404 in
+  `ai-innovation-and-product-strategy` (`materiom.org` project page).
+- The 1,988 remaining `skippedItems` are locked/unsupported types
+  (`ungradedAssignment` 640, `ungradedWidget` 374, `staffGraded` 359,
+  `ungradedLab` 196, `ungradedLti` 165, `coach` 140, `discussionPrompt` 62,
+  `peer` 30, `gradedProgramming` 9, `phasedPeer` 9, `supplement` 3,
+  `gradedLti` 1); LTI labs whose authorized lookup returns 403 remain
+  unavailable.
+- Notebook cells that install packages or download data at runtime still need
+  pre-provisioning; verified checks are visibility, asset index,
+  `environment=ready` and Launch Lab.
+- `dgnas.pcguard.com:8484` timed out from the workstation over IPv6; use
+  `http://10.86.12.88:8484` and reload to pick up the current bundle.
