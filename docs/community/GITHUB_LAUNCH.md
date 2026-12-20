@@ -17,17 +17,22 @@ For the project owner. Nothing on this page is posted automatically.
       impact.
 - [x] `.env.example`, root `docker-compose.yml`, `CONTRIBUTING.md` and docs for the quick install.
 - [ ] Complete `LICENSE.txt` copyright line (currently `[year] [fullname]`) — owner action.
-- [ ] Push the release-preparation commits to `main` and confirm Platform CI and Security
-      scan are green (done during release preparation; see the task state record).
-- [ ] Update the repository description (suggested):
-      `Self-hosted learning platform for organizing online courses, studying offline, and tracking learning progress.`
-- [ ] Add topics (suggested): `self-hosted`, `offline-learning`, `elearning`, `docker`,
-      `learning-management-system`, `coursera`, `education`, `open-source`.
-      (`gh repo edit --add-topic ...`; applied during release preparation where permissions allow.)
-- [ ] Enable GitHub Discussions and create/confirm categories: General (General), Installation
-      Help (Q&A), Feature Requests (Ideas), Showcase (Show and tell), Development (General or
-      Q&A), Announcements (Announcements). GitHub creates default categories when Discussions
-      is enabled; custom names may need the web UI.
+- [x] Push the release-preparation commits to `main` and confirm Platform CI and Security
+      scan are green. Done: `37cc631..c086885` and `02ade88` pushed; Platform CI run
+      `50586929244` success, Security scan run `50587048317` success on `02ade88`.
+- [x] Update the repository description and topics (applied during release preparation:
+      description `Self-hosted learning platform for organizing online courses, studying
+      offline, and tracking learning progress.`; topics `course-downloader`, `coursera`,
+      `docker`, `e-learning`, `education`, `elearning`, `fastapi`, `jellyfin`,
+      `learning-management-system`, `offline-learning`, `open-source`, `plex`, `python`,
+      `react`, `self-hosted`).
+- [x] GitHub Discussions enabled (already enabled on the repository). Current categories:
+      Announcements, General, Ideas, Polls, Q&A, Show and tell. Mapping to the planned
+      categories: General Discussion → General, Installation Help → Q&A, Feature Requests →
+      Ideas, Showcase → Show and tell, Development → General (or Q&A), Announcements →
+      Announcements. GitHub's API does not expose category creation, so custom renaming
+      (for example "Installation Help") requires the web UI; the default categories already
+      cover every planned topic.
 - [ ] Create the GitHub Release `v1.2.0` from `docs/releases/v1.2.0.md` after the owner
       approves the tag push (see "Publishing gates" below).
 - [ ] Decide whether to rewrite git history to remove the earlier `live_investigation/`

@@ -42,10 +42,23 @@ approval; validated commits to `main` are authorized.
   and imported cleanly); `docker-compose.labs.yml config` valid. All test containers,
   `coursera-offline-platform:local` and files removed; production container/image
   untouched (production still on `dc33b4f1…`, health `courses=150 lessons=9345`).
-- GitHub metadata: description/topics updated; Discussions already enabled (categories
-  to confirm); see final report.
-- Push / CI: performed after local validation; see final report for commit hash and
-  GitHub Actions conclusions.
+- Push / CI: pushed `main` to `origin` (`37cc631..c086885`, then
+  `c086885..02ade88` for the Trivy action pin). GitHub Actions on `02ade88`: Platform CI
+  (Downloader CLI tests, Backend tests, Frontend tests and build, Docker image build and
+  smoke test) `success` (run 50586929244); Security scan (Gitleaks secret scan and advisory
+  Trivy filesystem scan) `success` (run 50587048317; Trivy report: npm
+  `package-lock.json` 0 vulnerabilities). Literal `git clone
+  https://github.com/FreemindTrader/coursera-offline-platform.git` (`c086885`) +
+  `docker compose up -d --build` on DGNAS: `healthy`, health `status=ok version=1.2.0
+  courses=0 lessons=0`, SPA `id="root"` with `assets/index-Zjg19WSm.js`; the temporary
+  clone, container, image and network were removed afterwards.
+- GitHub metadata: description and topics updated; Discussions already enabled with
+  default categories Announcements, General, Ideas, Polls, Q&A and Show and tell (mapped in
+  `docs/community/GITHUB_LAUNCH.md`; GitHub's API exposes no category-creation mutation).
+  Dependabot opened PRs #2 and #4–#8 for dependency bumps (owner review, rebase requested
+  onto the Trivy fix); PR #3 was closed as superseded by `02ade88`.
+- Publication: NOT STARTED (owner approval required) — tag `v1.2.0`, GitHub Release,
+  `ghcr.io` image, PyPI package and promotional posts were not published.
 
 ## Previous objective — all-course quiz and lab repair (completed)
 
