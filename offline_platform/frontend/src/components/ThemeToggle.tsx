@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 
 const STORAGE_KEY = 'oc-theme';
 export type Theme = 'light' | 'dark';
@@ -13,7 +14,9 @@ export function readTheme(): Theme {
 }
 
 export function ThemeToggle() {
+  const { t } = useI18n();
   const [theme, setTheme] = useState<Theme>(() => readTheme());
+  const label = theme === 'dark' ? t('theme.toLight') : t('theme.toDark');
 
   useEffect(() => {
     applyTheme(theme);
@@ -25,8 +28,8 @@ export function ThemeToggle() {
       type="button"
       onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
       className="rounded-md p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-      aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-      title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      aria-label={label}
+      title={label}
     >
       {theme === 'dark' ? (
         <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>

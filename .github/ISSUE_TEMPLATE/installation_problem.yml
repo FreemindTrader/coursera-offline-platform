@@ -1,0 +1,57 @@
+name: Installation problem
+description: Report a problem installing or upgrading the platform
+labels: ["installation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Installation issues are important. Include exact commands and redacted output. Never paste cookies or `.env` secrets.
+  - type: dropdown
+    id: method
+    attributes:
+      label: Installation method
+      options:
+        - Docker Compose quick install (repository root)
+        - Docker Compose NAS layout (offline_platform/docker)
+        - Manual install (Python + Node)
+        - Windows launcher
+        - Android app build
+        - iOS app build
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system / NAS model and Docker version
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command that failed
+      placeholder: "docker compose up -d --build"
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error output
+      description: Redact secrets, cookies and personal paths if needed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you already tried?
+      description: For example, `docker compose logs`, `curl http://localhost:8484/api/health`, checking the troubleshooting section.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I followed the Quick install section of the README.
+          required: true
+        - label: I removed cookies, tokens and personal data from this report.
+          required: true

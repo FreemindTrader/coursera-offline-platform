@@ -16,6 +16,23 @@ Python packages for the backend are listed in `backend/requirements.txt`:
 & "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m pip install -r backend\requirements.txt
 ```
 
+## Docker quick start
+
+From the repository root, Docker Compose builds the frontend, backend and downloader into a
+single image and stores all persistent data under `./data`:
+
+```bash
+cp .env.example .env        # optional: change port, data dir, auth defaults
+docker compose up -d --build
+curl http://localhost:8484/api/health
+```
+
+The container does not include Playwright or a desktop browser, so the interactive browser
+login window is unavailable inside Docker. In the web UI open **Settings → Advanced**, paste
+a Netscape cookies file (or the `CAUTH` cookie value) and click **Save cookies file**.
+Interactive login remains available in the desktop installation below once the optional
+`playwright` package is installed (`pip install playwright && playwright install chromium`).
+
 ## First run
 
 From `offline_platform`:

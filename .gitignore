@@ -18,3 +18,24 @@ __pycache__/
 /offline_platform/**/__pycache__/
 /offline_platform/**/.pytest_cache/
 /offline_platform/**/*.log
+
+# Root Docker quick-start data and local environment files.
+# Only the empty .gitkeep placeholders are tracked so a fresh clone already
+# has the bind-mount directories Docker Compose expects.
+/data/*
+!/data/library/
+/data/library/*
+!/data/library/.gitkeep
+!/data/app/
+/data/app/*
+!/data/app/.gitkeep
+/.env
+/.env.*
+!/.env.example
+
+# Local live-investigation captures (may contain third-party course content)
+/live_investigation/
+
+# Local virtual environments and tool caches
+/.venv/
+/.pytest_cache/

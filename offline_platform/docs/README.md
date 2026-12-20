@@ -1,8 +1,9 @@
 # Offline Coursera Platform — documentation
 
-A local-first web application that turns `dl_coursera` archives on this machine into a
-browsable, playable course library. It uses only files that are already on disk and binds to
-`127.0.0.1`; no request leaves the machine.
+A self-hosted web application that turns `dl_coursera` archives into a browsable, playable
+course library. It reads local files, indexes them into SQLite, and serves the built React UI
+from FastAPI. On a laptop it binds `127.0.0.1`; the Docker deployment exposes it on your LAN
+with optional device-key authentication for remote clients.
 
 | Document | Contents |
 |---|---|
@@ -15,21 +16,38 @@ browsable, playable course library. It uses only files that are already on disk 
 | [known-issues.md](known-issues.md) | Limits and unresolved items |
 | [screenshots.md](screenshots.md) | Reference screenshots of the real UI |
 
-## At a glance
+## Quick start
 
-- **Library**: 35 courses, 122 modules, 1399 lessons imported from `C:\Coursera\Archive`
-  (`IBM RAG and Agentic AI` 10 courses, `IBM Generative AI Engineering` 16 courses,
-  `IBM AI Enterprise Workflow` 6 courses, 3 standalone courses). Outline entries Coursera
-  withheld appear at their online position and are labelled as unavailable.
-- **Playback**: local video with subtitles, audio-only lessons, sanitized readings in a
-  sandboxed frame.
-- **Progress**: per-lesson position and completion stored in SQLite, resume from the library.
-- **Downloads**: wraps the existing `dl_coursera_run.py` CLI, streams job events to the UI.
-- **Verification**: 61 backend tests, 8 frontend unit tests, 9 passing Playwright end-to-end
-  tests (2 intentionally skipped), production build clean.
+Docker (recommended for a server/NAS):
 
-Start it with:
+```bash
+git clone https://github.com/FreemindTrader/coursera-offline-platform.git
+cd coursera-offline-platform
+docker compose up -d --build
+```
+
+Then open `http://localhost:8484`. See the root [README](../../README.md) for configuration,
+upgrades, backup and the optional JupyterLab service.
+
+Local Windows launcher (from `offline_platform/`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Start-OfflineCoursera.ps1
 ```
+
+## At a glance
+
+- **Library**: every course archive placed under the configured library root is imported;
+  Coursera outline entries that were locked or unsupported appear at their online position
+  and are labelled as unavailable rather than fabricated.
+- **Playback**: local video with converted subtitles, audio-only lessons, sanitized readings
+  in a sandboxed frame, and ungraded self-review quizzes.
+- **Labs**: notebook ZIP attachments are extracted, indexed and launched in an optional
+  token-authenticated JupyterLab container.
+- **Progress**: per-lesson position and completion stored in SQLite; resume and Current
+  Learning history.
+- **Downloads**: wraps the bundled `dl_coursera_run.py` CLI, streams job events to the UI,
+  and imports finished downloads automatically.
+- **Verification (2026-12-20)**: 164 backend tests, 66 frontend unit tests (11 files), 112
+  downloader CLI tests (`OK (skipped=2)`), frontend production build clean. The Playwright
+  end-to-end suite lives in `frontend/e2e/` and needs a local Microsoft Edge install.

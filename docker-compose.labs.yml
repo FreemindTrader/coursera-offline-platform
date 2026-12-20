@@ -1,0 +1,56 @@
+# Optional offline JupyterLab service for notebook labs.
+#
+#   docker compose -f docker-compose.labs.yml up -d --build
+#
+# Set LABS_TOKEN in .env (same value written to ./data/app/labs-token), and set
+# OFFLINE_PLATFORM_LABS_URL in the platform container to the URL a browser can
+# reach (see .env.example). The labs stack is a separate Compose project so it
+# can be restarted or removed without touching the platform container.
+name: coursera-labs
+
+services:
+  coursera-jupyterlab:
+    build:
+      context: ./offline_platform
+      dockerfile: docker/Dockerfile.labs
+    image: coursera-jupyterlab-labs:local
+    container_name: ${LABS_CONTAINER_NAME:-coursera-jupyterlab}
+    restart: unless-stopped
+    command: >-
+      start-notebook.sh
+      --IdentityProvider.token=${LABS_TOKEN:?set LABS_TOKEN in .env}
+      --ServerApp.root_dir=/home/jovyan/work
+      --ServerApp.ip=0.0.0.0
+      --ServerApp.port=8888
+      --ServerApp.open_browser=False
+      --ServerApp.allow_remote_access=True
+      --ServerApp.disable_check_xsrf=False
+    environment:
+      JUPYTER_TOKEN: ${LABS_TOKEN:?set LABS_TOKEN in .env}
+      LABS_REQUIREMENTS: /opt/lab-requirements/requirements.txt
+      PIP_NO_INPUT: "1"
+    volumes:
+      - ${LABS_NOTEBOOK_DIR:-./data/app/labs}:/home/jovyan/work:rw
+      - ${LABS_REQUIREMENTS_DIR:-./data/lab-requirements}:/opt/lab-requirements:ro
+    ports:
+      # Loopback by default; override LABS_BIND_HOST with a private LAN address
+      # when a same-network device needs direct access. Never bind publicly.
+      - "${LABS_BIND_HOST:-127.0.0.1}:8888:8888"
+    networks:
+      - labs-internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: false
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,urllib.request; req=urllib.request.Request('http://127.0.0.1:8888/api/status', headers={'Authorization':'token '+os.environ['JUPYTER_TOKEN']}); sys.exit(0 if urllib.request.urlopen(req, timeout=5).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  labs-internal:

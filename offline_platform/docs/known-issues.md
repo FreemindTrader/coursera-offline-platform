@@ -38,13 +38,28 @@ These are deliberate scope boundaries or honest gaps, not hidden failures.
 
 ## Deployment and security
 
-- **No authentication.** The server binds `127.0.0.1` only. Do not expose the port to a LAN,
-  tunnel or reverse proxy without adding authentication.
+- **Device-key authentication is optional and LAN-trusting by default.** Both Compose files
+  set `OFFLINE_PLATFORM_DEVICE_AUTH=1`: non-LAN clients must present a paired-device
+  session token (`Authorization: Device <token>`), while clients from loopback/private
+  networks pass without a token when `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST=1` (the
+  default). Anyone on the same private network can therefore browse and change settings —
+  do not expose the port to the public internet. Setting `LAN_TRUST=0` enforces tokens on
+  the LAN too, but web browsers cannot sign device challenges yet (only the Android app
+  can), so the web UI would stop working until browser pairing support exists.
+- **Interactive Coursera login needs Playwright and a desktop session.** The **Login to
+  Coursera** browser window requires the optional `playwright` package and a display
+  (`pip install playwright && playwright install chromium`); it is not installed in the
+  Docker image. In Docker, or whenever the window cannot open, paste a Netscape cookies
+  file (or a `CAUTH` cookie value) under **Settings → Advanced** and click **Save cookies
+  file**. Cookie contents are never logged or returned by the API. Session cookies expire
+  after roughly two weeks; reconnect or re-import when downloads fail with an auth error.
 - **Single-user SQLite.** Writes are serialized; a large rescan can briefly delay progress
-  writes. This is fine for one workstation.
-- The `backend\data` directory must be writable. The archive itself stays read-only.
-- Default paths are Windows-specific (`C:\Coursera`). Other layouts require changing the
-  settings or the environment variables listed in [setup.md](setup.md).
+  writes. This is fine for one workstation or a household server.
+- The app data directory (`/data/app` in Docker, `offline_platform/backend/data` locally)
+  must be writable. The archive itself stays read-only.
+- Default paths outside Docker are Windows-specific (`C:\Coursera`). Other layouts
+  require changing the settings or the environment variables listed in [setup.md](setup.md);
+  the Compose files set Linux container paths automatically.
 - Reading pages are sandboxed and sanitized, but they are still third-party HTML. Keep the
   `sandbox=""` frame and the CSP if you modify the renderer.
 

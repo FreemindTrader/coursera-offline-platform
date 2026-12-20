@@ -2,15 +2,22 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import type { AuthStatus, Health } from '../api';
 import { apiGet, cancelLogin, fetchAuthStatus, logoutCoursera } from '../api';
+import { LocaleSwitcher, useI18n, type MessageKey } from '../i18n';
 import { ThemeToggle } from './ThemeToggle';
 
-export const links = [
-  { to: '/current-learning', label: 'Current Learning', end: false, icon: 'M7 5.5 14 10l-7 4.5v-9Z' },
-  { to: '/my-courses', label: 'My Courses', end: false, icon: 'M10 13.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z' },
-  { to: '/downloads', label: 'Active Downloads', end: false, icon: 'M10 4v8m0 0 3-3m-3 3-3-3M5 16h10' },
-  { to: '/slug-dl', label: 'Course Slug DL', end: false, icon: 'M5 6h10M5 10h10M5 14h6' },
-  { to: '/settings', label: 'Settings', end: false, icon: 'M10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z' },
-  { to: '/', label: 'Library', end: true, icon: 'M4 6h12M4 10h12M4 14h12' },
+export const links: {
+  to: string;
+  label: string;
+  key: MessageKey;
+  end: boolean;
+  icon: string;
+}[] = [
+  { to: '/current-learning', label: 'Current Learning', key: 'nav.currentLearning', end: false, icon: 'M7 5.5 14 10l-7 4.5v-9Z' },
+  { to: '/my-courses', label: 'My Courses', key: 'nav.myCourses', end: false, icon: 'M10 13.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z' },
+  { to: '/downloads', label: 'Active Downloads', key: 'nav.activeDownloads', end: false, icon: 'M10 4v8m0 0 3-3m-3 3-3-3M5 16h10' },
+  { to: '/slug-dl', label: 'Course Slug DL', key: 'nav.slugDl', end: false, icon: 'M5 6h10M5 10h10M5 14h6' },
+  { to: '/settings', label: 'Settings', key: 'nav.settings', end: false, icon: 'M10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z' },
+  { to: '/', label: 'Library', key: 'nav.library', end: true, icon: 'M4 6h12M4 10h12M4 14h12' },
 ];
 
 function NavIcon({ path }: { path: string }) {
@@ -23,6 +30,7 @@ function NavIcon({ path }: { path: string }) {
 }
 
 function AccountArea() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const auth = useQuery<AuthStatus>({
@@ -41,7 +49,7 @@ function AccountArea() {
   });
 
   if (auth.isLoading) {
-    return <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Checking account…</p>;
+    return <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">{t('account.checking')}</p>;
   }
 
   const status = auth.data;
@@ -51,12 +59,12 @@ function AccountArea() {
     return (
       <div className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
         {status.phase === 'verifying'
-          ? 'Verifying your Coursera session…'
+          ? t('account.verifying')
           : status.phase === 'success'
-            ? 'Login successful'
-            : 'Waiting for you to sign in…'}
+            ? t('account.loginSuccess')
+            : t('account.waitingLogin')}
         <button className="mt-1 block text-[11px] underline" onClick={() => { void cancelAndRefresh(queryClient); }}>
-          Cancel
+          {t('account.cancel')}
         </button>
       </div>
     );
@@ -67,10 +75,10 @@ function AccountArea() {
       <div className="rounded-lg bg-slate-100 px-3 py-2 dark:bg-slate-800">
         <p className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
           <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />
-          Coursera connected
+          {t('account.connected')}
         </p>
         {status.user_id ? (
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">User {status.user_id}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{t('account.user').replace('{id}', status.user_id)}</p>
         ) : null}
         <div className="mt-2 flex gap-2 text-[11px]">
           <button
@@ -78,7 +86,7 @@ function AccountArea() {
             onClick={() => logout.mutate()}
             disabled={logout.isPending}
           >
-            {logout.isPending ? 'Logging out…' : 'Logout'}
+            {logout.isPending ? t('account.loggingOut') : t('account.logout')}
           </button>
         </div>
       </div>
@@ -89,10 +97,10 @@ function AccountArea() {
     <div className="rounded-lg bg-slate-100 px-3 py-2 dark:bg-slate-800">
       <p className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200">
         <span className={`h-2 w-2 rounded-full ${status.cookies_exists ? 'bg-amber-500' : 'bg-slate-400'}`} aria-hidden />
-        {status.cookies_exists ? 'Session expired' : 'Not connected'}
+        {status.cookies_exists ? t('account.sessionExpired') : t('account.notConnected')}
       </p>
       <button className="btn-primary mt-2 w-full !px-2 !py-1 text-xs" onClick={() => navigate('/login')}>
-        {status.cookies_exists ? 'Reconnect to Coursera' : 'Login to Coursera'}
+        {status.cookies_exists ? t('account.reconnect') : t('account.login')}
       </button>
     </div>
   );
@@ -104,6 +112,7 @@ async function cancelAndRefresh(queryClient: ReturnType<typeof useQueryClient>) 
 }
 
 export function AppShell() {
+  const { t } = useI18n();
   const health = useQuery<Health>({
     queryKey: ['health'],
     queryFn: () => apiGet<Health>('/api/health'),
@@ -118,7 +127,7 @@ export function AppShell() {
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-brand-600 text-sm font-bold text-white">OC</span>
           <span>
             <span className="block text-sm font-semibold leading-tight">Coursera</span>
-            <span className="block text-[11px] font-medium text-slate-400">Offline Platform</span>
+            <span className="block text-[11px] font-medium text-slate-400">{t('app.offlinePlatform')}</span>
           </span>
         </NavLink>
         <nav className="flex flex-col gap-1" aria-label="Main">
@@ -136,21 +145,24 @@ export function AppShell() {
               }
             >
               <NavIcon path={link.icon} />
-              {link.label}
+              {t(link.key)}
             </NavLink>
           ))}
         </nav>
         <div className="mt-auto space-y-3">
           <AccountArea />
-          <div className="flex items-center justify-between px-3 text-[11px] text-slate-400">
+          <div className="flex items-center justify-between gap-1 px-3 text-[11px] text-slate-400">
             <span className="flex items-center gap-2">
               <span
                 className={`h-2 w-2 rounded-full ${health.data?.status === 'ok' ? 'bg-emerald-500' : 'bg-amber-500'}`}
                 aria-hidden
               />
-              {health.isLoading ? 'Connecting…' : health.data ? `v${health.data.version}` : 'Backend offline'}
+              {health.isLoading ? t('account.connecting') : health.data ? `v${health.data.version}` : t('account.backendOffline')}
             </span>
-            <ThemeToggle />
+            <span className="flex items-center gap-1">
+              <LocaleSwitcher />
+              <ThemeToggle />
+            </span>
           </div>
         </div>
       </aside>
@@ -162,6 +174,7 @@ export function AppShell() {
             <span className="text-sm font-semibold">Coursera Offline</span>
           </NavLink>
           <div className="ml-auto flex items-center gap-2">
+            <LocaleSwitcher />
             <ThemeToggle />
           </div>
         </header>
@@ -179,7 +192,7 @@ export function AppShell() {
                 }`
               }
             >
-              {link.label}
+              {t(link.key)}
             </NavLink>
           ))}
         </nav>

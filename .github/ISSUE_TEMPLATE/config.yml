@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/FreemindTrader/coursera-offline-platform/discussions
+    about: Ask usage questions, share deployments or propose ideas in GitHub Discussions.
+  - name: Report a security vulnerability privately
+    url: https://github.com/FreemindTrader/coursera-offline-platform/security/advisories/new
+    about: Do not open a public issue for undisclosed vulnerabilities.

@@ -1,9 +1,9 @@
 name: Publish to PyPI
 
 on:
-  push:
-    tags:
-      - "v*"
+  # Manual only: the distribution name `dl_coursera` belongs to the upstream
+  # project, so tag-triggered PyPI publishing stays disabled until the package
+  # identity is decided (see docs/LEGAL-AND-CONTENT-USAGE.md).
   workflow_dispatch:
 
 permissions:

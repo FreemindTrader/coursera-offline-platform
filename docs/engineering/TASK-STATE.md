@@ -3,7 +3,51 @@
 Repository: `FreemindTrader/coursera-offline-platform` · Branch: `main`
 · Updated: 2026-12-20
 
-## Current objective — all-course quiz and lab repair (completed)
+## Current objective — public release preparation (in progress)
+
+Prepare the repository for public release and global adoption per the owner's dropped
+assignment (Phases 1–15): make Docker installation one-command and tested, clean
+legal/security issues, rewrite README/docs, add contributor/community/CI/security
+infrastructure, add an i18n foundation, prepare release v1.2.0 and promotional drafts for
+owner review, push validated commits, and update GitHub metadata. Promotional posts,
+version tags, GitHub Release, container image and PyPI publication require explicit owner
+approval; validated commits to `main` are authorized.
+
+### Completion state (release preparation)
+
+- Implementation: `IMPLEMENTED` — root `docker-compose.yml` + `.env.example` +
+  `docker-compose.labs.yml` with tracked `data/library/.gitkeep` and
+  `data/app/.gitkeep` mount placeholders; README rewrite; CONTRIBUTING,
+  CODE_OF_CONDUCT, SECURITY, CHANGELOG 1.2.0, issue/PR templates, dependabot;
+  `.github/workflows/platform.yml` (CLI/backend/frontend tests + Docker smoke),
+  `publish-container.yml` (ghcr, tags only), `security.yml` (gitleaks + advisory Trivy);
+  `publish.yml` limited to manual dispatch (PyPI package identity open);
+  frontend i18n (`src/i18n.tsx`, 6 locales, shell strings) + tests; docs/community
+  (onboarding, launch, FAQ, roadmap, release/feedback processes, translations,
+  Hacker News/Reddit/Dev.to/Product Hunt/YouTube drafts); docs/LEGAL-AND-CONTENT-USAGE.md;
+  `live_investigation/` untracked and git-ignored; version 1.2.0 in
+  `dl_coursera/__init__.py` and `backend/app/config.py`.
+- Automated tests: `TEST VERIFIED` — CLI `Ran 112 tests, OK (skipped=2)`; backend
+  `Ran 164 tests, OK`; frontend `11 files / 66 tests passed`; `npm run build` exit 0.
+- Docker quick start: `INTEGRATION VERIFIED` on DGNAS (Docker 24.0.2, Compose v2.20.1)
+  with an exported checkout of the release tree on isolated project/port/container:
+  build OK (image 231,189,821 bytes), healthy, health `version=1.2.0 courses=1 lessons=19`,
+  SPA bundle `index-Zjg19WSm.js`, rescan `courses=1 modules=2 lessons=19 resources=28
+  quizzes=2 quiz_questions=10 errors=[] skipped=[]`; progress `completed=true
+  position_seconds=42.5` survived `docker compose restart`, `up -d --build
+  --force-recreate` and stop/start; README hot-backup command produced
+  `PRAGMA integrity_check=ok`; cold backup tar (138 MB) + simulated `data/app` loss +
+  restore restored progress and course rows; default `./data` fresh-checkout start also
+  verified healthy with `.gitkeep` placeholders (empty rescan `errors=[]`, course added
+  and imported cleanly); `docker-compose.labs.yml config` valid. All test containers,
+  `coursera-offline-platform:local` and files removed; production container/image
+  untouched (production still on `dc33b4f1…`, health `courses=150 lessons=9345`).
+- GitHub metadata: description/topics updated; Discussions already enabled (categories
+  to confirm); see final report.
+- Push / CI: performed after local validation; see final report for commit hash and
+  GitHub Actions conclusions.
+
+## Previous objective — all-course quiz and lab repair (completed)
 
 Make sure every course in the DGNAS archive (48 collections, 150 imported
 courses) has its quizzes and notebook labs downloaded and visible, fix the
@@ -22,7 +66,8 @@ through the live API, and record the result. Push is not authorized.
   quiz_withheld=0`; `notebook_lessons=27 notebook_ok=27
   notebook_failures=0`; rescan `courses=150 modules=726 lessons=9345
   resources=12999 quizzes=506 quiz_questions=2894 skipped=[] errors=[]`.
-- Push: not authorized and not performed.
+- Push: not authorized at the time of that task and not performed (later authorized by the
+  owner's release-preparation assignment).
 
 ## Historical — iOS port (completed implementation)
 

@@ -1,0 +1,45 @@
+# Coursera Offline Platform — quick-start Docker deployment.
+#
+#   git clone https://github.com/FreemindTrader/coursera-offline-platform.git
+#   cd coursera-offline-platform
+#   docker compose up -d --build
+#
+# Open http://localhost:8484 and connect a Coursera session in Settings.
+# Persistent data lives under ./data (library/ and app/); copy .env.example to
+# .env to change the port, data directory or authentication defaults.
+#
+# For an existing NAS/server layout with fixed bind mounts see
+# offline_platform/docker/docker-compose.yml.
+services:
+  coursera-offline-platform:
+    build:
+      context: .
+      dockerfile: offline_platform/docker/Dockerfile
+    image: coursera-offline-platform:local
+    container_name: ${PLATFORM_CONTAINER_NAME:-coursera-offline-platform}
+    restart: unless-stopped
+    ports:
+      - "${PLATFORM_PORT:-8484}:8000"
+    environment:
+      COURSERA_LIBRARY_ROOT: /data/library
+      COURSERA_MEDIA_ROOT: /data/library/Jellyfin
+      OFFLINE_PLATFORM_DATA: /data/app
+      COURSERA_COOKIES_PATH: /data/app/CourseraCookies.txt
+      DL_COURSERA_PYTHON: /usr/local/bin/python
+      # Remote (non-LAN) clients must present a paired-device session token.
+      # LAN clients stay keyless while OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST=1.
+      OFFLINE_PLATFORM_DEVICE_AUTH: "${OFFLINE_PLATFORM_DEVICE_AUTH:-1}"
+      OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST: "${OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST:-1}"
+      # Optional offline JupyterLab service (docker-compose.labs.yml).
+      OFFLINE_PLATFORM_LABS_URL: "${OFFLINE_PLATFORM_LABS_URL:-http://127.0.0.1:8888}"
+      OFFLINE_PLATFORM_LABS_TOKEN_FILE: /data/app/labs-token
+      OFFLINE_PLATFORM_LABS_OWNER: "1000:100"
+    volumes:
+      - "${COURSERA_DATA_DIR:-./data}/library:/data/library"
+      - "${COURSERA_DATA_DIR:-./data}/app:/data/app"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx,sys; sys.exit(0 if httpx.get('http://127.0.0.1:8000/api/health').status_code == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3

@@ -138,6 +138,10 @@ This is the mechanism worth reproducing for lessons that actually have VTT timin
 ## D. Evidence
 
 All fixtures are sanitized: signed query strings, cookies, authorization headers, and user IDs were removed.
+These captures are kept locally under `live_investigation/` (git-ignored) and are no
+longer tracked in the repository: they embed excerpts of third-party course content
+(transcripts, subtitles and reading text) that must not be redistributed with the
+source code.
 
 | File | Contents |
 |---|---|
@@ -161,7 +165,7 @@ Reproducible steps:
 
 ## E. Proof of Concept
 
-Location: `live_investigation/poc/`
+Location: `live_investigation/poc/` (local only, untracked)
 
 | File | Description |
 |---|---|

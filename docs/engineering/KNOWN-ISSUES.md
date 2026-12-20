@@ -129,3 +129,17 @@ downloaded and visible. All 48 archive collections were audited through
 | Locked assessments remain unavailable | Open — account restriction | Locked `staffGraded`/`ungradedAssignment`/`ungradedWidget`/`coach`/`peer` and other unsupported item types are recorded in `skippedItems` and shown as withheld/unavailable; no quiz content is invented. |
 | Lab launched but runtime internet not available | Accepted limitation | Notebook cells that install packages or download data at runtime still need pre-provisioning; the verified checks are notebook visibility, asset index, `environment=ready` and Launch Lab. |
 | DGNAS source copy of `test/test_resource_sync.py` is root-owned | Environment limitation | All changed runtime files, backend tests and frontend files match SHA-256 on the NAS. Only `test/test_resource_sync.py` stays an older root-owned copy there; tests are not executed on the NAS and the deployed image contains the current code (local CLI suite passes). |
+
+## 2026-12-20 — Public release preparation findings
+
+| Issue | Status | Evidence / resolution |
+|---|---|---|
+| Fresh clone `docker compose up` failed on Synology (`Bind mount failed: .../data/library does not exist`) | Resolved | Docker 24.0.2 / Compose v2.20.1 did not create missing bind-mount subdirs for `./data/library` and `./data/app`. Added tracked `data/library/.gitkeep` and `data/app/.gitkeep` (runtime contents ignored). Fresh-clone default `./data` start verified healthy; empty rescan `errors=[]`; course import worked with placeholders present. |
+| README hot-backup command failed if `/data/app/backups` did not exist | Resolved | Added `os.makedirs('/data/app/backups', exist_ok=True)` to the documented one-liner; verified on DGNAS (`PRAGMA integrity_check=ok`, 19 lessons, saved progress present). |
+| `publish.yml` would run PyPI publish on any `v*` tag | Mitigated | Distribution name `dl_coursera` and upstream metadata belong to the upstream project; workflow changed to `workflow_dispatch` only. Package identity/rename remains an owner decision (see `docs/LEGAL-AND-CONTENT-USAGE.md`). |
+| `LICENSE.txt` contains `[year] [fullname]` placeholders | Open — owner action | MIT text present but copyright line unfilled; not modified because the process does not overwrite an existing license without owner approval. |
+| Git history still contains earlier `live_investigation/` captures | Open — owner decision | Removed from current tree and git-ignored; history rewrite would require `git filter-repo` + force-push. |
+| Screenshots show excerpts of the owner's course content | Open — owner decision | `docs/screenshots/` are real UI captures used by README; owner to confirm or re-capture with openly licensed content/blur. |
+| Promotional drafts not posted | By design | `docs/community/` drafts prepared for owner review; no posts, tags, GitHub Release, ghcr image or PyPI package published by this task. |
+| `npm audit --omit=dev` could not run locally | NOT TESTED | Local network TLS error during the task (`npm audit` failed before producing a report); Dependabot configured for ongoing dependency updates. |
+| Windows/macOS Docker Desktop, Unraid, TrueNAS SCALE not tested | Open — not verified | Documented as expected/untested in README and FAQ; only Linux/Synology Docker Compose and manual Windows dev were exercised. |

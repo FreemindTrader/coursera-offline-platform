@@ -1,0 +1,29 @@
+name: Documentation improvement
+description: Report unclear, outdated or missing documentation
+labels: ["documentation"]
+body:
+  - type: input
+    id: location
+    attributes:
+      label: Document or section
+      placeholder: "README.md -> Backup and restore"
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: What is wrong or missing?
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: Suggested correction or addition
+      description: A concrete replacement paragraph or steps are especially helpful.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I checked the current main branch and the issue is still present.
+          required: true
