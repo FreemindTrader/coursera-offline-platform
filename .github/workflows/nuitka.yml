@@ -62,7 +62,7 @@ jobs:
 
       # https://docs.github.com/en/actions/tutorials/store-and-share-data
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dl_coursera-${{ matrix.os }}
           path: |
