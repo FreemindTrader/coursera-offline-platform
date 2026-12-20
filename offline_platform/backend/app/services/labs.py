@@ -16,6 +16,7 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from .. import config
 
@@ -24,6 +25,7 @@ SUPPORT_EXT = {'.py', '.csv', '.tsv', '.json', '.txt', '.md', '.db', '.sqlite', 
 INDEX_NAME = 'lab-index.json'
 MAX_UNCOMPRESSED = 100 * 1024 * 1024  # per archive, guard against zip bombs
 MISSING_REF = re.compile(r"""['"]([^'"]+\.(?:csv|tsv|json|txt|db|sqlite|py|pkl|npy))['"]""", re.I)
+OPEN_MODE = re.compile(r""",\s*(?:mode\s*=\s*)?['"]([^'"]*)['"]""")
 
 
 @dataclass
@@ -89,12 +91,31 @@ def _referenced_files(notebook: Path) -> set[str]:
     except (OSError, ValueError):
         return set()
     result: set[str] = set()
+    written: set[str] = set()
+    file_access = ('open(', 'read_csv(', 'read_table(', 'read_json(', 'wget', 'path(')
     for cell in doc.get('cells') or []:
         source = cell.get('source')
         text = ''.join(source) if isinstance(source, list) else str(source or '')
         for match in MISSING_REF.finditer(text):
-            result.add(match.group(1).replace('\\', '/'))
-    return result
+            prefix = text[max(0, match.start() - 40):match.start()].lower()
+            if not any(token in prefix for token in file_access):
+                continue
+            ref = match.group(1).replace('\\', '/')
+            parsed = urlsplit(ref)
+            if parsed.scheme in {'http', 'https'}:
+                ref = Path(unquote(parsed.path)).name
+            if not ref:
+                continue
+            if 'open(' in prefix:
+                tail = text[match.end():match.end() + 100].split('\n', 1)[0]
+                mode = OPEN_MODE.search(tail)
+                if mode and any(flag in mode.group(1) for flag in 'wax'):
+                    written.add(ref)
+                    continue
+            result.add(ref)
+    # A file the notebook writes itself (then may read back) is an output, not a
+    # missing input asset. Only files that are never written are reported.
+    return result - written
 
 
 def extract_labs(item_dir: Path | None) -> list[LabData]:

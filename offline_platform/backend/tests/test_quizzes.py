@@ -574,7 +574,7 @@ class QuizRescanTests(unittest.TestCase):
             self.assertEqual(db.query(QuizOption).count(), 0)
             self.assertEqual(db.query(QuizAttempt).count(), 0)
             lesson = db.get(Lesson, lesson_id)
-            self.assertEqual(lesson.lesson_type, 'quiz')
+            self.assertEqual(lesson.lesson_type, 'reading')
         from fastapi.testclient import TestClient
         from app.main import create_app
 

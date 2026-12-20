@@ -18,6 +18,7 @@ import logging
 import re
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import requests
 
@@ -30,6 +31,8 @@ _DESCRIPTION_URL = (
 )
 _FIELDS = {'fields': 'ltiVersion,privacyLevel,toolName,description'}
 _IPYNB = re.compile(r'https://[^"\\\s]+?\.ipynb', re.I)
+_DATA_URL = re.compile(r'https://[^"\\\s<>]+?\.(?:csv|tsv|json|txt)', re.I)
+_MAX_ASSET_BYTES = 20 * 1024 * 1024
 _SHORT_SLUG = 40
 
 
@@ -62,6 +65,21 @@ def notebook_urls_from_description(payload: dict) -> list[str]:
         for match in _IPYNB.findall(blob)
     )
     return list(dict.fromkeys(urls))
+
+
+def _data_assets(payload: bytes) -> list[tuple[str, str]]:
+    """Return distinct data-file URLs and filenames referenced by a notebook."""
+    text = payload.decode('utf-8', errors='replace')
+    found: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for url in _DATA_URL.findall(text):
+        url = url.replace('\\/', '/')
+        name = Path(unquote(urlsplit(url).path)).name
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        found.append((url, name))
+    return found
 
 
 def _lesson_dir(root, course_slug: str, lesson_slug: str | None):
@@ -111,6 +129,8 @@ def sync_lti_notebooks(
         'downloaded': 0,
         'skipped': 0,
         'unavailable': 0,
+        'assets_downloaded': 0,
+        'asset_failures': [],
         'items': [],
     }
     root = Path(outdir)
@@ -170,25 +190,78 @@ def sync_lti_notebooks(
                     name += '.ipynb'
                 target_dir = _item_dir(lesson_dir, item_id, item.get('slug'))
                 archive = target_dir / ('lti-%s-%s.zip' % (item_id, _safe_name(name)))
-                if archive.exists() and archive.stat().st_size > 0:
-                    report['skipped'] += 1
-                    continue
+                tmp = archive.with_name(archive.name + '.part')
                 try:
-                    payload = session.get(notebook_url, timeout=60)
-                    payload.raise_for_status()
-                    notebook = json.loads(payload.content.decode('utf-8'))
+                    existing_names: set[str] = set()
+                    existing_notebook: bytes | None = None
+                    if archive.exists() and archive.stat().st_size > 0:
+                        try:
+                            with zipfile.ZipFile(archive) as zf:
+                                existing_names = set(zf.namelist())
+                                if name in existing_names:
+                                    existing_notebook = zf.read(name)
+                        except (zipfile.BadZipFile, KeyError):
+                            existing_names = set()
+                    if existing_notebook is not None:
+                        notebook_payload = existing_notebook
+                    else:
+                        payload = session.get(notebook_url, timeout=60)
+                        payload.raise_for_status()
+                        notebook_payload = payload.content
+                    notebook = json.loads(notebook_payload.decode('utf-8'))
                     if not isinstance(notebook, dict) or 'cells' not in notebook:
                         raise ValueError('not valid notebook JSON')
+                    data_assets = _data_assets(notebook_payload)
+                    missing_assets = [
+                        (asset_url, asset_name)
+                        for asset_url, asset_name in data_assets
+                        if asset_name not in existing_names
+                    ]
+                    if existing_notebook is not None and not missing_assets:
+                        report['skipped'] += 1
+                        continue
+                    assets: dict[str, bytes] = {}
+                    for asset_url, asset_name in missing_assets:
+                        try:
+                            asset_response = session.get(asset_url, timeout=60)
+                            asset_response.raise_for_status()
+                            if not asset_response.content or len(asset_response.content) > _MAX_ASSET_BYTES:
+                                raise ValueError('unexpected asset size')
+                            assets[asset_name] = asset_response.content
+                        except Exception as asset_exc:
+                            logging.warning(
+                                '[lti-notebooks] asset failed for %s: %s', asset_url, asset_exc
+                            )
+                            report['asset_failures'].append(
+                                {'course': course_slug, 'item': item_id, 'asset': asset_name}
+                            )
                     buffer = io.BytesIO()
                     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
-                        zf.writestr(name, payload.content)
-                    archive.write_bytes(buffer.getvalue())
+                        zf.writestr(name, notebook_payload)
+                        if existing_names:
+                            with zipfile.ZipFile(archive) as old:
+                                for old_name in existing_names:
+                                    if old_name == name or old_name in assets:
+                                        continue
+                                    zf.writestr(old_name, old.read(old_name))
+                        for asset_name, content in assets.items():
+                            zf.writestr(asset_name, content)
+                    tmp.write_bytes(buffer.getvalue())
+                    tmp.replace(archive)
                     report['downloaded'] += 1
+                    report['assets_downloaded'] += len(assets)
                     report['items'].append(
-                        {'course': course_slug, 'item': item_id, 'notebook': name}
+                        {
+                            'course': course_slug,
+                            'item': item_id,
+                            'notebook': name,
+                            'assets': sorted(set(existing_names) - {name} | set(assets)),
+                        }
                     )
                     logging.info('[lti-notebooks] saved %s', archive)
                 except Exception as exc:
+                    if tmp.exists():
+                        tmp.unlink()
                     logging.warning('[lti-notebooks] download failed for %s: %s', notebook_url, exc)
                     report['unavailable'] += 1
     cache_dir = root / slug / '.cache'

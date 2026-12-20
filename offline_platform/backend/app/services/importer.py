@@ -295,6 +295,14 @@ def _build_resources(item_dir: Path | None) -> tuple[str, bool, list[ResourceDat
     return lesson_type, bool([r for r in resources if r.kind != 'attachment'] or attachments), resources
 
 
+def _fallback_lesson_type(resources: list[ResourceData]) -> str:
+    kinds = {resource.kind for resource in resources}
+    for kind in ('video', 'audio', 'notebook', 'reading', 'attachment'):
+        if kind in kinds:
+            return kind
+    return 'unavailable'
+
+
 def _index(value: Any, default: int = -1) -> int:
     try:
         return int(value)
@@ -505,7 +513,11 @@ def _module_lessons(
                 resources: list[ResourceData] = []
             else:
                 lesson_type, available, resources = _build_resources(item_dir)
-                if declared == 'quiz' and resources:
+                if declared == 'quiz' and any(
+                    resource.kind == 'reading'
+                    and Path(resource.path).suffix.lower() in {'.html', '.htm'}
+                    for resource in resources
+                ):
                     lesson_type = 'quiz'
                 elif lesson_type == 'unavailable':
                     lesson_type = declared or 'attachment'
@@ -889,6 +901,8 @@ def import_course_data(session: Session, data: CourseData, stats: ImportStats) -
                 stale = session.scalar(select(Quiz).where(Quiz.lesson_id == lesson.id))
                 if stale is not None:
                     session.delete(stale)
+                if lesson_data.lesson_type == 'quiz' and lesson_data.resources:
+                    lesson.lesson_type = _fallback_lesson_type(lesson_data.resources)
 
         for lesson in existing_lessons:
             if id(lesson) in matched:

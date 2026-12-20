@@ -108,6 +108,7 @@ describe('LessonView notebook lab', () => {
 
     expect(screen.getByRole('button', { name: 'Launch Lab' })).toBeInTheDocument();
     expect(screen.getByText('Jupyter notebook lab')).toBeInTheDocument();
+    expect(screen.queryByText(/No notebook file is available offline/)).toBeNull();
   });
 
   it('does not offer Launch Lab for lessons without notebooks', () => {

@@ -67,7 +67,7 @@ def parse_version(s: str):
 def get_latest_app_version():
     import requests
 
-    resp = requests.get('https://pypi.org/pypi/dl-coursera/json')
+    resp = requests.get('https://pypi.org/pypi/dl-coursera/json', timeout=10)
     d = resp.json()
 
     return parse_version(max(d['releases'].keys()))

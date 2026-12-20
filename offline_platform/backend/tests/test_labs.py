@@ -77,6 +77,40 @@ class LabExtractionTests(unittest.TestCase):
         index = json.loads((lab.directory / labs.INDEX_NAME).read_text(encoding='utf-8'))
         self.assertEqual(index['missing'], ['missing.csv'])
 
+    def test_remote_data_url_uses_downloaded_basename_and_ignores_examples(self):
+        self._zip(
+            'lab.zip',
+            {
+                'demo.ipynb': _notebook(
+                    'pd.read_csv("https://example.test/data/student-mat.csv")\n'
+                    'call_dataframe_method(file_name="data.csv")'
+                ).encode(),
+                'student-mat.csv': b'a,b\n1,2\n',
+            },
+        )
+        lab = labs.extract_labs(self.item)[0]
+        self.assertEqual(lab.missing, [])
+
+    def test_write_mode_outputs_are_not_missing_inputs(self):
+        self._zip(
+            'lab.zip',
+            {
+                'demo.ipynb': _notebook(
+                    "print(result, file=open(os.path.join(DATA_DIR, 'calculate-pi-out.txt'), 'w'))\n"
+                    "with open(os.path.join(DATA_DIR, 'calculate-pi-out.txt')) as f:\n"
+                    "    print(f.read())\n"
+                    "with open('significant_tfidf.pkl', 'wb') as f:\n"
+                    "    pickle.dump(model, f)\n"
+                    "with open('significant_tfidf.pkl', 'rb') as f:\n"
+                    "    pickle.load(f)\n"
+                    "open('append.log', mode='a')\n"
+                    "pd.read_csv(os.path.join(DATA_DIR, 'needed.csv'))"
+                ).encode(),
+            },
+        )
+        lab = labs.extract_labs(self.item)[0]
+        self.assertEqual(lab.missing, ['needed.csv'])
+
     def test_rejects_zip_slip_and_ignores_non_notebook_archives(self):
         self._zip(
             'bad.zip',

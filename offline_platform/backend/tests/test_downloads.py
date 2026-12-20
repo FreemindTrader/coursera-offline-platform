@@ -133,6 +133,39 @@ class JobLifecycleTests(unittest.TestCase):
         log = downloads.file_log(job_id)
         self.assertTrue(any('Done :-)' in line for line in log))
 
+    def test_job_exit_code_one_marks_failed_without_crashing(self):
+        failing = Path(tempfile.mkdtemp(prefix='fake-failing-downloader-')) / 'failing_dl.py'
+        failing.write_text(
+            'import sys\nprint("Finished, but 1 download task(s) failed.")\nsys.exit(1)\n',
+            encoding='utf-8',
+        )
+        with support.session() as session:
+            job = downloads.create_job(
+                session,
+                url='https://www.coursera.org/learn/failing-course',
+                destination=str(self.library),
+                options={},
+            )
+            job_id = job.id
+        with mock.patch.object(config, 'DOWNLOADER_SCRIPT', failing), mock.patch(
+            'app.services.downloads.get_settings',
+            return_value={
+                'downloader_python': sys.executable,
+                'cookies_path': '',
+                'library_root': str(self.library),
+                'media_root': str(self.library),
+                'download_dir': str(self.library),
+            },
+        ):
+            downloads.run_job(job_id)
+
+        with support.session() as session:
+            job = session.get(DownloadJob, job_id)
+            self.assertEqual(job.status, 'failed')
+            self.assertEqual(job.message, 'Downloader exited with code 1')
+            self.assertEqual(job.error, 'exit code 1')
+            self.assertIsNotNone(job.finished_at)
+
     def test_destination_outside_library_is_rejected(self):
         outside = Path(tempfile.mkdtemp(prefix='outside-download-'))
         with support.session() as session:

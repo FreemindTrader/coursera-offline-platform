@@ -71,9 +71,10 @@ export function LessonView({ lesson, courseId, onSavePosition, onCompleted, onTo
           ) : (
             <UnavailableMedia kind="quiz" />
           )
-        ) : !lesson.available || !primary ? (
+        ) : !lesson.available || (!primary && !notebook) ? (
           <UnavailableMedia kind={lesson.lesson_type} />
-        ) : lesson.lesson_type === 'video' ? (
+        ) : !primary && notebook ? null
+        : lesson.lesson_type === 'video' ? (
           <VideoLesson lesson={lesson} onSavePosition={onSavePosition} onCompleted={onCompleted} />
         ) : lesson.lesson_type === 'audio' ? (
           <AudioLesson lesson={lesson} onSavePosition={onSavePosition} onCompleted={onCompleted} />

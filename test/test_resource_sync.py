@@ -2,12 +2,17 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from dl_coursera.lti_notebooks import notebook_urls_from_description
+import requests
+
+from dl_coursera.lti_notebooks import _data_assets, notebook_urls_from_description
 from dl_coursera_run import (
+    _announce_newer_version,
     _missing_dl_tasks,
     _options_for_cache,
     _refresh_cache,
+    _report_download_failures,
     _restore_prev_cache,
 )
 
@@ -51,6 +56,40 @@ class ResourceSyncTests(unittest.TestCase):
         urls = notebook_urls_from_description(payload)
         self.assertEqual(len(urls), 1)
         self.assertIn('Hello%20World-v1.ipynb', urls[0])
+
+    def test_notebook_data_urls_are_distinct_and_named(self):
+        payload = (
+            b'pd.read_csv("https://example.test/data/student-mat.csv")\n'
+            b'! wget https://example.test/data/regression-dataset.csv\n'
+            b'pd.read_csv("https://example.test/data/student-mat.csv")'
+        )
+        self.assertEqual(
+            _data_assets(payload),
+            [
+                ('https://example.test/data/student-mat.csv', 'student-mat.csv'),
+                ('https://example.test/data/regression-dataset.csv', 'regression-dataset.csv'),
+            ],
+        )
+
+    def test_download_failure_report_accepts_kwargs_dicts(self):
+        failures = [
+            {'url': 'https://example.test/file.txt', 'filename': '/tmp/file.txt'},
+            ('raw-string-task', 'Traceback\nConnectionError: refused'),
+        ]
+        with self.assertLogs(level='ERROR') as captured:
+            _report_download_failures(failures)
+        joined = '\n'.join(captured.output)
+        self.assertIn('/tmp/file.txt', joined)
+        self.assertIn('raw-string-task', joined)
+
+    def test_version_check_failure_does_not_block_download(self):
+        with mock.patch(
+            'dl_coursera_run.get_latest_app_version',
+            side_effect=requests.exceptions.SSLError('offline'),
+        ), mock.patch('dl_coursera_run.get_current_app_version', return_value=[1, 0]):
+            with self.assertLogs(level='WARNING') as captured:
+                _announce_newer_version()
+        self.assertIn('Version check skipped', '\n'.join(captured.output))
 
     def test_failed_refresh_can_restore_previous_inventory(self):
         with tempfile.TemporaryDirectory() as tmp:

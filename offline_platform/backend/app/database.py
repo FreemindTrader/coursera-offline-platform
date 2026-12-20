@@ -15,7 +15,7 @@ config.ensure_data_dir()
 
 engine = create_engine(
     config.DATABASE_URL,
-    connect_args={'check_same_thread': False, 'timeout': 20},
+    connect_args={'check_same_thread': False, 'timeout': 60},
     future=True,
     # Headroom for bursts of parallel API traffic (e.g. the Android app's
     # full-speed LAN sync). Long-lived sessions are never held while large

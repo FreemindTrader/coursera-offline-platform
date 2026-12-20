@@ -11,11 +11,13 @@ import os
 import re
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Iterable
 from urllib.parse import urlparse
 
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from .. import config
 from ..models import DownloadJob
@@ -184,13 +186,22 @@ def resume_interrupted_jobs() -> int:
 def _update(job_id: int, **values) -> None:
     from ..database import SessionLocal
 
-    with SessionLocal() as session:
-        job = session.get(DownloadJob, job_id)
-        if job is None:
+    for attempt in range(5):
+        try:
+            with SessionLocal() as session:
+                job = session.get(DownloadJob, job_id)
+                if job is None:
+                    return
+                for key, value in values.items():
+                    setattr(job, key, value)
+                session.commit()
             return
-        for key, value in values.items():
-            setattr(job, key, value)
-        session.commit()
+        except OperationalError:
+            # Concurrent imports hold the SQLite write lock briefly; never lose a
+            # terminal job status (or progress) to a transient "database is locked".
+            if attempt == 4:
+                raise
+            time.sleep(1.0 + attempt)
 
 
 def _append_log(job_id: int, line: str) -> None:
@@ -321,7 +332,7 @@ def run_job(job_id: int) -> None:
     else:
         _update(
             job_id,
-            status='cancelled' if code in (-15, 1) and _cancelled.get(job_id) else 'failed',
+            status='cancelled' if code in (-15, 1) and job_id in _cancelled else 'failed',
             message='Downloader exited with code %s' % code,
             error='exit code %s' % code,
             finished_at=dt.datetime.now(dt.timezone.utc),

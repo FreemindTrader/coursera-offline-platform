@@ -7,7 +7,9 @@ from pathlib import Path
 
 from tests import support  # noqa: I001  (must run before app imports to isolate the DB)
 
-from app.models import Course, Lesson, LessonProgress
+from sqlalchemy import select
+
+from app.models import Course, Lesson, LessonProgress, Quiz
 from app.services import importer
 from app.services.manifest import read_manifest
 from tests.fixtures import make_course
@@ -152,6 +154,8 @@ class OutlineParityTests(unittest.TestCase):
                                     'name': 'Reading A',
                                     'slug': 'reading-a',
                                 },
+                                {'type': 'Quiz', 'id': 'vq1', 'name': 'Video Quiz', 'slug': 'video-quiz'},
+                                {'type': 'Quiz', 'id': 'rq1', 'name': 'Reading Quiz', 'slug': 'reading-quiz'},
                             ],
                         }
                     ],
@@ -185,10 +189,21 @@ class OutlineParityTests(unittest.TestCase):
         (video / '01@.mp4').write_bytes(b'\x00' * 32)
         quiz = lesson / '02@quiz-a'
         quiz.mkdir(parents=True)
-        (quiz / '01@quiz-a.html').write_text('<html><body>Quiz</body></html>', encoding='utf-8')
+        (quiz / '01@quiz-a.html').write_text(
+            '<div class="quiz-question"><div class="quiz-prompt"><p>Pick</p></div></div>',
+            encoding='utf-8',
+        )
         reading = lesson / '03@reading-a'
         reading.mkdir(parents=True)
         (reading / '01@reading-a.html').write_text(
+            '<html><body>Reading</body></html>', encoding='utf-8'
+        )
+        video_quiz = lesson / '04@video-quiz'
+        video_quiz.mkdir(parents=True)
+        (video_quiz / '01@.mp4').write_bytes(b'\x00' * 32)
+        reading_quiz = lesson / '05@reading-quiz'
+        reading_quiz.mkdir(parents=True)
+        (reading_quiz / '01@reading-quiz.html').write_text(
             '<html><body>Reading</body></html>', encoding='utf-8'
         )
 
@@ -203,7 +218,14 @@ class OutlineParityTests(unittest.TestCase):
             lessons = course.modules[0].lessons
             self.assertEqual(
                 [lesson.title for lesson in lessons],
-                ['Video A', 'Locked Lab', 'Quiz A', 'Reading A'],
+                [
+                    'Video A',
+                    'Locked Lab',
+                    'Quiz A',
+                    'Reading A',
+                    'Video Quiz',
+                    'Reading Quiz',
+                ],
             )
             locked = lessons[1]
             self.assertFalse(locked.available)
@@ -218,6 +240,15 @@ class OutlineParityTests(unittest.TestCase):
             self.assertEqual(quiz.lesson_type, 'quiz')
             self.assertTrue(quiz.available)
             self.assertEqual([resource.kind for resource in quiz.resources], ['reading'])
+
+    def test_declared_quiz_without_parseable_page_keeps_actual_media_type(self):
+        with support.session() as session:
+            video = session.query(Lesson).filter(Lesson.title == 'Video Quiz').one()
+            reading = session.query(Lesson).filter(Lesson.title == 'Reading Quiz').one()
+            self.assertEqual(video.lesson_type, 'video')
+            self.assertEqual(reading.lesson_type, 'reading')
+            self.assertIsNone(session.scalar(select(Quiz).where(Quiz.lesson_id == video.id)))
+            self.assertIsNone(session.scalar(select(Quiz).where(Quiz.lesson_id == reading.id)))
 
     def test_rescan_keeps_progress_when_positions_shift(self):
         with support.session() as session:
@@ -236,7 +267,14 @@ class OutlineParityTests(unittest.TestCase):
             lessons = session.get(Course, self.course_id).modules[0].lessons
             self.assertEqual(
                 [lesson.title for lesson in lessons],
-                ['Locked Lab', 'Video A', 'Quiz A', 'Reading A'],
+                [
+                    'Locked Lab',
+                    'Video A',
+                    'Quiz A',
+                    'Reading A',
+                    'Video Quiz',
+                    'Reading Quiz',
+                ],
             )
             video = session.query(Lesson).filter(Lesson.title == 'Video A').one()
             self.assertEqual(video.id, video_id)

@@ -289,7 +289,14 @@ Evidence collected on the NAS on 2026-12-18 (tokens redacted in all output).
   (a restored split workspace made it narrower), though navigation, editing,
   execution and saving worked.
 - Missing data files referenced by notebooks are recorded in `lab-index.json`
-  and shown in the UI rather than fabricated.
+  and shown in the UI rather than fabricated. Since 2026-12-20 `--sync-missing`
+  also downloads public `http(s)` data files (`.csv/.tsv/.json/.txt`, max 20 MB
+  each) referenced in notebook cells into the notebook ZIP, saved by basename,
+  and `labs._referenced_files()` only counts filenames near file-access calls.
+  IBM RAG notebook assets `classification-dataset.csv`, `regression-dataset.csv`
+  and `student-mat.csv` were fetched this way and the IBM RAG notebook lessons
+  re-indexed without missing assets; `GET /api/labs/lesson/38480` reports
+  `environment=ready, missing=[]`.
 - The code changes for the NAS integration (`routes_labs.py`, `labs.py`,
   `test_labs_api.py`, `Dockerfile.labs`, both compose files) were deployed and
   verified on the NAS and committed as `78db847`; the local working tree was

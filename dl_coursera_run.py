@@ -364,6 +364,21 @@ def download(dl_tasks):
             return _cls_downloader(dl_tasks=dl_tasks, ts=ts).download()
 
 
+def _announce_newer_version():
+    """Print a notice when a newer release exists; never block a download."""
+    try:
+        latest_version = get_latest_app_version()
+        current_version = get_current_app_version()
+    except Exception as exc:
+        logging.warning('Version check skipped: %s: %s', type(exc).__name__, exc)
+        return
+    if latest_version > current_version:
+        msg = textwrap.dedent(
+            f"A newer version {latest_version} is available.",
+        )
+        print(msg, file=sys.stderr, flush=True)
+
+
 def _report_download_failures(failures):
     if not failures:
         return
@@ -371,9 +386,22 @@ def _report_download_failures(failures):
         '#Download failures: %d task(s) did not complete after all retries',
         len(failures),
     )
-    for task, tb_msg in failures:
-        filename = (task.kwargs or {}).get('filename', '?')
-        last_line = (tb_msg or '').strip().splitlines()[-1] if tb_msg else ''
+    for item in failures:
+        if isinstance(item, (tuple, list)) and len(item) >= 2:
+            task, tb_msg = item[0], item[1]
+        else:
+            task, tb_msg = item, ''
+        if isinstance(task, dict):
+            filename = task.get('filename') or task.get('url') or '?'
+        else:
+            kwargs = getattr(task, 'kwargs', None)
+            if isinstance(kwargs, dict):
+                filename = kwargs.get('filename') or kwargs.get('url') or str(task)
+            else:
+                filename = str(task)
+        if not isinstance(tb_msg, str):
+            tb_msg = ''
+        last_line = tb_msg.strip().splitlines()[-1] if tb_msg.strip() else ''
         logging.error('[download-failed] %s: %s', filename, last_line)
 
 
@@ -732,13 +760,7 @@ def main():
         sys.stderr.flush()
         sys.exit(code)
 
-    latest_version = get_latest_app_version()
-    current_version = get_current_app_version()
-    if latest_version > current_version:
-        msg = textwrap.dedent(
-            f"A newer version {latest_version} is available.",
-        )
-        print(msg, file=sys.stderr, flush=True)
+    _announce_newer_version()
 
     outdir = args['outdir']
     slug = args['slug']
