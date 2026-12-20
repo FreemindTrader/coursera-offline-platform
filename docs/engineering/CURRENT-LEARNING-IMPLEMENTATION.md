@@ -1,7 +1,7 @@
 # Current Learning and Available to Download — implementation record
 
 Date: 2026-12-18
-Repository: `offline_platform` inside `FreemindTrader/coursera-offline-platform`
+Repository: platform source under `src/` inside `FreemindTrader/coursera-offline-platform`
 Branch: `main`
 Starting commit: `193b4ee` (`feat: parse, store and play offline Coursera quizzes`)
 Implementation commit: `4cb13d0` (`feat: add Current Learning and Available to Download dashboard`)
@@ -193,10 +193,10 @@ visual/layout verification, not a claim of live enrollment integration.
 Playwright (Edge, headless) rendered both pages at 1440×900 and 390×844 and
 captured:
 
-- `docs/screenshots/current-learning.png`
-- `docs/screenshots/current-learning-mobile.png`
-- `docs/screenshots/my-courses-learning.png`
-- `docs/screenshots/my-courses-learning-mobile.png`
+- `docs/screenshots/web/current-learning.png`
+- `docs/screenshots/web/current-learning-mobile.png`
+- `docs/screenshots/web/my-courses-learning.png`
+- `docs/screenshots/web/my-courses-learning-mobile.png`
 
 Observed results:
 
@@ -216,12 +216,12 @@ Observed results:
 
 ## Automated test evidence
 
-Executed from `offline_platform/backend` with the project Python environment:
+Executed from the repository root with the project Python environment:
 
-- `python -m unittest discover -s tests -t .` → `Ran 159 tests in 8.319s`, `OK`
-  (12 new tests in `tests/test_learning.py`, existing 147 pass).
+- `python -m unittest discover -s tests/backend -t .` → `Ran 159 tests in 8.319s`, `OK`
+  (12 new tests in `tests/backend/test_learning.py`, existing 147 pass).
 
-Executed from `offline_platform/frontend`:
+Executed from `src/frontend`:
 
 - `npm test` → 9 files / 59 tests passed. New coverage: 6 Current Learning page
   tests, 12 My Courses page tests, 2 App shell/route/sidebar tests; extended
@@ -232,7 +232,7 @@ Executed from `offline_platform/frontend`:
 - `npm run build` → `tsc --noEmit && vite build`, exit 0.
 - `git diff --check` → exit 0.
 
-Backend tests use synthetic fixtures (`tests/fixtures.py`, `tests/test_learning.py`);
+Backend tests use synthetic fixtures (`tests/backend/fixtures.py`, `tests/backend/test_learning.py`);
 they are not real-archive integration results. Real-archive verification was the
 isolated import/visual run and prior archive tests above.
 
@@ -263,7 +263,7 @@ were never printed or written into this repository or logs.
 ### Rebuild, migration and quiz population
 
 - Rebuilt/recreated only the platform stack from compose project `docker`
-  (working directory `.../src/offline_platform/docker`):
+  (working directory `.../docker`):
   `sudo -S /usr/local/bin/docker compose -f docker-compose.yml up -d --build`
   → exit 0 in 76 s; new image
   `sha256:77170a5eb78703a3e7149ba72abd9039bbaef6172e7bda1ce0d5ee81062d792f`;

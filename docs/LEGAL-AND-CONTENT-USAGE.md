@@ -15,7 +15,7 @@ authorizes permanent retention or redistribution of course material.
   small visible excerpts of the owner's own courses (titles, lesson names, quiz prompts,
   reading text) and are used to document the interface.
 - The downloader source is derived from `FLZ101/dl_coursera` (MIT) with attribution in the
-  README and `pyproject.toml`. `dl_coursera/resource/bundle.zip` is the downloader's own
+  README and `pyproject.toml`. `src/dl_coursera/resource/bundle.zip` is the downloader's own
   asset bundle, not course material.
 
 ## 2. How content is obtained and handled
@@ -36,7 +36,7 @@ authorizes permanent retention or redistribution of course material.
 
 | Item | Concern | Proposed compliant approach | Status |
 |---|---|---|---|
-| **Tracked screenshots contain course excerpts** (`docs/screenshots/*.png`) | The screenshots document the real UI but display titles, quiz prompts and reading text from the owner's courses. Distributing them is a limited excerpt of third-party course content. | Owner to confirm these are acceptable for demonstration, or re-capture the README hero images using openly licensed demonstration content (for example a Creative Commons course) and/or crop or blur course text. Existing screenshots are not fabricated. | **Open — owner decision** |
+| **Tracked screenshots contain course excerpts** (`docs/screenshots/`) | The screenshots document the real UI but display titles, quiz prompts and reading text from the owner's courses. Distributing them is a limited excerpt of third-party course content. | Owner to confirm these are acceptable for demonstration, or re-capture the README hero images using openly licensed demonstration content (for example a Creative Commons course) and/or crop or blur course text. Existing screenshots are not fabricated. | **Open — owner decision** |
 | **History contains earlier `live_investigation/` captures** | Commits before `a9bb89f`/release-preparation tracked subtitle/transcript captures under `live_investigation/`. They were removed from the current tree and git-ignored, but remain reachable in history. | Remove the captures from history with `git filter-repo` and a coordinated force-push if the owner wants them gone from GitHub; otherwise accept that history is public and document it. History rewriting is not done automatically. | **Open — owner decision** (force-push required) |
 | **`LICENSE.txt` still has `[year] [fullname]`** | The MIT grant text is present but the copyright line is an unfilled template. Left unchanged because the process does not overwrite an existing license without owner approval. | Owner fills in `Copyright (c) <year> <name>` (for example `2026 Freeman Lin`) in a small commit. | **Open — owner action** |
 | **`pyproject.toml` still identifies the upstream PyPI package** (`name = "dl_coursera"`, upstream author and `FLZ101` URLs) | Publishing a fork to PyPI under the upstream name `dl_coursera` (via `publish.yml` on a `v*` tag) would conflict with the upstream project's PyPI ownership or, if ever configured, publish divergent code under the same name. | Automatic PyPI publishing on tags has been disabled in `publish.yml` (manual dispatch only) until the package identity is decided (e.g. rename to a distinct distribution name or keep it local-only). Container images on ghcr.io use this repository's own namespace and are unaffected. | **Mitigated — package rename still open** |
@@ -58,4 +58,4 @@ authorizes permanent retention or redistribution of course material.
 ## 5. Summary for the public README
 
 The user-facing version of these points is the **Legal and content usage** section in
-[README.md](../../README.md).
+[README.md](../README.md).

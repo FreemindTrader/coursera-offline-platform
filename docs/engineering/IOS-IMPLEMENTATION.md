@@ -14,7 +14,7 @@ when compatible with the existing architecture". Inspection showed:
 - The Android app is **fully native** (Kotlin + Jetpack Compose, Room,
   Retrofit/OkHttp, Media3 ExoPlayer, WorkManager). There is no hybrid/web layer
   to share.
-- The web frontend (`offline_platform/frontend`) is a **thin client over the
+- The web frontend (`src/frontend`) is a **thin client over the
   NAS API** — every page renders from `/api/...` responses. It cannot work
   offline; a Capacitor shell would have needed a complete offline-first
   rewrite of the frontend anyway, while giving up native playback, native
@@ -28,14 +28,14 @@ policy) rather than code. This is documented as the deliberate trade-off.
 
 | Android (Kotlin) | iOS (Swift) | Shared |
 |---|---|---|
-| `data/api/CourseraApi.kt` + `ApiModels.kt` (Retrofit) | `ios/CourseraOffline/API/` (URLSession async/await) | REST contract + JSON field names |
-| `data/auth/DeviceAuthClient.kt` + `DeviceAuthSigner.kt` | `ios/CourseraOffline/Auth/` (CryptoKit P-256) | ECDSA P-256 DER signature wire format |
-| `data/db/` (Room, `coursera-offline.db` v1) | `ios/CourseraOffline/DB/` (SQLite3 C API, same schema) | schema + query semantics |
-| `data/repo/LibraryRepository.kt` | `ios/CourseraOffline/Repo/` | NAS→local merge policy (local download/playback state preserved) |
-| `download/` (FileDownloader, SyncWorker, lanes, estimator) | `ios/CourseraOffline/Download/` | Range/206 resume protocol, `.part` files, LAN full-speed policy, selection logic |
-| `progress/` (ProgressReconciler, ProgressSyncer) | `ios/CourseraOffline/Progress/` | exact conflict policy (tested on both platforms) |
-| `ui/` (Compose screens) | `ios/CourseraOffline/UI/` | layout/sections/labels/colors, `CourseCardModel` ported verbatim |
-| `ui/theme/Theme.kt` | `ios/CourseraOffline/Theme/Theme.swift` | identical palette (dark-only, 0xFFE50914 primary) |
+| `data/api/CourseraApi.kt` + `ApiModels.kt` (Retrofit) | `src/ios/CourseraOffline/API/` (URLSession async/await) | REST contract + JSON field names |
+| `data/auth/DeviceAuthClient.kt` + `DeviceAuthSigner.kt` | `src/ios/CourseraOffline/Auth/` (CryptoKit P-256) | ECDSA P-256 DER signature wire format |
+| `data/db/` (Room, `coursera-offline.db` v1) | `src/ios/CourseraOffline/DB/` (SQLite3 C API, same schema) | schema + query semantics |
+| `data/repo/LibraryRepository.kt` | `src/ios/CourseraOffline/Repo/` | NAS→local merge policy (local download/playback state preserved) |
+| `download/` (FileDownloader, SyncWorker, lanes, estimator) | `src/ios/CourseraOffline/Download/` | Range/206 resume protocol, `.part` files, LAN full-speed policy, selection logic |
+| `progress/` (ProgressReconciler, ProgressSyncer) | `src/ios/CourseraOffline/Progress/` | exact conflict policy (tested on both platforms) |
+| `ui/` (Compose screens) | `src/ios/CourseraOffline/UI/` | layout/sections/labels/colors, `CourseCardModel` ported verbatim |
+| `ui/theme/Theme.kt` | `src/ios/CourseraOffline/Theme/Theme.swift` | identical palette (dark-only, 0xFFE50914 primary) |
 
 ### Native iOS components
 
@@ -63,13 +63,13 @@ from iCloud backups.
 
 ## 2. Files created
 
-- `ios/project.yml` — XcodeGen project (app `com.freemind.courseraoffline` +
+- `src/ios/project.yml` — XcodeGen project (app `com.freemind.courseraoffline` +
   test target + scheme).
-- `ios/CourseraOffline/**` — 27 Swift sources (app, theme, support, API, auth,
+- `src/ios/CourseraOffline/**` — 27 Swift sources (app, theme, support, API, auth,
   prefs, DB, repo, download, progress, UI, player, reading).
-- `ios/Tests/**` — 5 XCTest files porting all six Android JVM suites plus
+- `src/ios/Tests/**` — 5 XCTest files porting all six Android JVM suites plus
   SubtitleParser/Database/timestamp tests.
-- `ios/BUILD-INSTALL.md` — build trigger, IPA retrieval, AltStore install,
+- `src/ios/BUILD-INSTALL.md` — build trigger, IPA retrieval, AltStore install,
   refresh, update, troubleshooting.
 - `.github/workflows/ios.yml` — macOS runner pipeline (see §5).
 
@@ -129,7 +129,7 @@ Remaining deliberate differences:
 - Physical-device testing: **unverified** — no iPhone is available to this
   workstation. IPA installation, on-device playback, AltStore refresh survival
   and offline playback must be validated by the user following
-  `ios/BUILD-INSTALL.md`.
+  `src/ios/BUILD-INSTALL.md`.
 
 ## 5. Build pipeline
 

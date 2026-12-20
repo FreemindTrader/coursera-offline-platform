@@ -14,7 +14,7 @@ A private learning environment for organizing supported course materials, studyi
 
 </div>
 
-![My Courses dashboard showing imported courses and progress](docs/screenshots/library.png)
+![My Courses dashboard showing imported courses and progress](docs/screenshots/web/library.png)
 
 ## Project overview
 
@@ -38,6 +38,33 @@ project keeps that material in a format you control and makes it pleasant to stu
 laptop, a phone or a home server. It is an independent project and is not affiliated with or
 endorsed by Coursera; see [Legal and content usage](#legal-and-content-usage).
 
+## Repository structure
+
+Source code, tests, tooling and documentation are grouped by purpose:
+
+```text
+src/
+  dl_coursera/        downloader package (CLI: src/dl_coursera_run.py)
+  backend/            FastAPI backend (app/, requirements.txt)
+  frontend/           React + TypeScript + Vite UI
+  android/            native Android companion app
+  ios/                native iOS companion app
+tests/
+  cli/                downloader CLI unit tests
+  backend/            backend unit and API tests
+scripts/
+  build/              Nuitka CLI packaging script
+  deployment/         Windows local launcher
+docker/               Dockerfiles and fixed-mount NAS Compose files
+examples/             downloader usage examples
+docs/                 documentation (index: docs/README.md)
+data/                 Docker quick-start bind-mount placeholders
+```
+
+See [docs/architecture/repository-structure.md](docs/architecture/repository-structure.md)
+for directory purposes, documentation and screenshot conventions, and where to place new
+files.
+
 ## Verified features
 
 The table distinguishes what has been exercised in tests or on a running deployment from what
@@ -54,8 +81,8 @@ is planned.
 | Offline Jupyter labs | Verified | Notebooks from ZIP attachments and authorized Coursera LTI descriptions are extracted, indexed, and launched in an optional token-authenticated JupyterLab container. |
 | Learning progress and Current Learning | Verified | Per-lesson position/completion, course progress, resume, pause/resume state, and a Current Learning dashboard. |
 | Device-key authentication | Verified | Non-LAN API clients can be required to present a paired-device session token; optional JupyterLab uses a shared token file. Web-browser pairing is not implemented yet. |
-| Android companion app | Source included | Kotlin/Compose APK source in `android/`: selective sync, offline playback with subtitles, progress round-trip, device pairing. Build it locally with Gradle. |
-| iOS companion app | Source included | SwiftUI app in `ios/`: offline library, AVPlayer playback, progress sync, device pairing. Built as an unsigned IPA by GitHub Actions for AltStore. |
+| Android companion app | Source included | Kotlin/Compose APK source in `src/android/`: selective sync, offline playback with subtitles, progress round-trip, device pairing. Build it locally with Gradle. |
+| iOS companion app | Source included | SwiftUI app in `src/ios/`: offline library, AVPlayer playback, progress sync, device pairing. Built as an unsigned IPA by GitHub Actions for AltStore. |
 | Media library export | Verified (CLI) | The downloader can export a course archive as a Jellyfin/Plex-style library with posters and NFO metadata. |
 | Internationalization | Partial | English (default), Simplified Chinese, Traditional Chinese, Spanish, Portuguese and French are implemented for the navigation/account shell; remaining UI strings are documented in [docs/community/TRANSLATIONS.md](docs/community/TRANSLATIONS.md). |
 
@@ -65,23 +92,23 @@ All screenshots are real captures from the running application.
 
 | Course overview | Video with subtitles |
 |---|---|
-| ![Course overview](docs/screenshots/course-overview.png) | ![Video lesson](docs/screenshots/lesson-video.png) |
+| ![Course overview](docs/screenshots/web/course-overview.png) | ![Video lesson](docs/screenshots/web/lesson-video.png) |
 
 | Reading lesson | Self-review quiz |
 |---|---|
-| ![Reading lesson](docs/screenshots/lesson-reading.png) | ![Quiz](docs/screenshots/ibm-ai-workflow-quiz.png) |
+| ![Reading lesson](docs/screenshots/web/lesson-reading.png) | ![Quiz](docs/screenshots/web/ibm-ai-workflow-quiz.png) |
 
-More web screenshots: [program](docs/screenshots/program.png) ·
-[my courses](docs/screenshots/my-courses.png) ·
-[downloads](docs/screenshots/downloads.png) ·
-[settings](docs/screenshots/settings.png) ·
-[current learning](docs/screenshots/current-learning.png) ·
-[withheld item](docs/screenshots/ibm-ai-workflow-withheld.png).
+More web screenshots: [program](docs/screenshots/web/program.png) ·
+[my courses](docs/screenshots/web/my-courses.png) ·
+[downloads](docs/screenshots/web/downloads.png) ·
+[settings](docs/screenshots/web/settings.png) ·
+[current learning](docs/screenshots/web/current-learning.png) ·
+[withheld item](docs/screenshots/web/ibm-ai-workflow-withheld.png).
 
-Android screenshots: [courses](docs/screenshots/android-courses.png) ·
-[player](docs/screenshots/android-player.png) ·
-[downloads](docs/screenshots/android-downloads.png) ·
-[settings](docs/screenshots/android-settings.png).
+Android screenshots: [courses](docs/screenshots/android/android-courses.png) ·
+[player](docs/screenshots/android/android-player.png) ·
+[downloads](docs/screenshots/android/android-downloads.png) ·
+[settings](docs/screenshots/android/android-settings.png).
 
 ## Quick install (Docker, recommended)
 
@@ -161,7 +188,7 @@ docker compose up -d
 
 Then open a notebook lesson in the web UI and press **Launch Lab**. JupyterLab binds to
 loopback by default; only override `LABS_BIND_HOST` with a private LAN address, never a public
-one. See [DEVELOPMENT.md](DEVELOPMENT.md) and
+one. See [docs/development/DEVELOPMENT.md](docs/development/DEVELOPMENT.md) and
 [docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md](docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md)
 for the internals and recorded evidence.
 
@@ -173,19 +200,19 @@ Python 3.10+ (3.12 recommended) and Node.js 18+:
 git clone https://github.com/FreemindTrader/coursera-offline-platform.git
 cd coursera-offline-platform
 pip install -e .
-pip install -r offline_platform/backend/requirements.txt
+pip install -r src/backend/requirements.txt
 
-cd offline_platform/frontend && npm ci && npm run build && cd ../..
-python -m uvicorn app.main:app --app-dir offline_platform/backend --host 127.0.0.1 --port 8000
+cd src/frontend && npm ci && npm run build && cd ../..
+python -m uvicorn app.main:app --app-dir src/backend --host 127.0.0.1 --port 8000
 ```
 
 On Windows there is also a launcher that builds the UI when needed and opens the browser:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File offline_platform\Start-OfflineCoursera.ps1
+powershell -ExecutionPolicy Bypass -File scripts\deployment\Start-OfflineCoursera.ps1
 ```
 
-See [offline_platform/docs/setup.md](offline_platform/docs/setup.md) for
+See [docs/deployment/setup.md](docs/deployment/setup.md) for
 `OFFLINE_PLATFORM_DATA`, `COURSERA_LIBRARY_ROOT` and the other backend settings.
 
 ## Supported environments
@@ -193,7 +220,7 @@ See [offline_platform/docs/setup.md](offline_platform/docs/setup.md) for
 | Environment | Status | Notes |
 |---|---|---|
 | Linux server with Docker Compose | Supported | The documented quick-install path; CI builds the image and smoke-tests `/api/health`. |
-| Synology NAS (DSM, Docker Compose) | Verified deployment | The reference deployment runs on a Synology NAS (Docker 24.0.2, Compose v2.20.1); the fixed-mount server layout is in [offline_platform/docker/docker-compose.yml](offline_platform/docker/docker-compose.yml). |
+| Synology NAS (DSM, Docker Compose) | Verified deployment | The reference deployment runs on a Synology NAS (Docker 24.0.2, Compose v2.20.1); the fixed-mount server layout is in [docker/docker-compose.yml](docker/docker-compose.yml). |
 | Windows / macOS with Docker Desktop | Expected to work, not verified in this repository's test environment | The Compose file uses standard bind mounts and a Linux container. |
 | Unraid / TrueNAS SCALE | Not tested | Community reports are welcome; no compatibility is claimed. |
 | Windows desktop (no Docker) | Verified development setup | Python + Node + PowerShell launcher; interactive Coursera login additionally needs Playwright. |
@@ -207,7 +234,7 @@ See [offline_platform/docs/setup.md](offline_platform/docs/setup.md) for
   and extracted notebooks).
 - Optional: a desktop browser only for the interactive Playwright login; lab notebooks need
   the optional JupyterLab container plus any Python packages baked into
-  `offline_platform/docker/Dockerfile.labs`.
+  `docker/Dockerfile.labs`.
 
 ## Configuration
 
@@ -220,9 +247,9 @@ come from environment variables; values saved on the Settings page override the 
 | `COURSERA_DATA_DIR` | `./data` | Host directory for persistent `library/` and `app/` data. |
 | `COURSERA_LIBRARY_ROOT` | `/data/library` in Docker, `C:\Coursera` locally | Root scanned for course archives. |
 | `COURSERA_MEDIA_ROOT` | `<library_root>/Jellyfin` | Root for exported media/artwork. |
-| `OFFLINE_PLATFORM_DATA` | `/data/app` in Docker, `offline_platform/backend/data` locally | SQLite database, settings, logs, cookies. |
+| `OFFLINE_PLATFORM_DATA` | `/data/app` in Docker, `src/backend/data` locally | SQLite database, settings, logs, cookies. |
 | `COURSERA_COOKIES_PATH` | `<data>/CourseraCookies.txt` | Netscape cookies file used by the downloader. |
-| `DL_COURSERA_PYTHON` | `/usr/local/bin/python` in Docker | Interpreter used to run `dl_coursera_run.py`. |
+| `DL_COURSERA_PYTHON` | `/usr/local/bin/python` in Docker | Interpreter used to run `src/dl_coursera_run.py`. |
 | `OFFLINE_PLATFORM_DEVICE_AUTH` | `1` in the Compose files | Require device tokens for non-LAN API clients. |
 | `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST` | `1` | Allow loopback/private-network clients without a token. Set to `0` only when every client can sign device challenges (the Android app can; web browsers cannot yet). |
 | `OFFLINE_PLATFORM_LABS_URL` | `http://127.0.0.1:8888` | URL a browser uses to reach JupyterLab. |
@@ -259,7 +286,7 @@ dl_coursera --media-export-only --media-source C:/Coursera/Archive/my-course \
   --media-profile jellyfin --media-output C:/Coursera/Jellyfin
 ```
 
-Full CLI reference: [DEVELOPMENT.md](DEVELOPMENT.md).
+Full CLI reference: [docs/development/DEVELOPMENT.md](docs/development/DEVELOPMENT.md).
 
 ## Learning progress
 
@@ -301,7 +328,7 @@ images that are not yet on disk. There is no telemetry or other outbound traffic
 | Need to reset platform state only | Stop the container, back up and remove `<data>/app/platform.db`, then start again. Never delete `<data>/library`. |
 
 More limits and known issues: [docs/engineering/KNOWN-ISSUES.md](docs/engineering/KNOWN-ISSUES.md)
-and [offline_platform/docs/known-issues.md](offline_platform/docs/known-issues.md).
+and [docs/development/platform-known-issues.md](docs/development/platform-known-issues.md).
 
 ## Updating
 
@@ -316,7 +343,7 @@ docker compose up -d --build
   without deleting courses, progress or quiz attempts).
 - `./data` (or your `COURSERA_DATA_DIR`) is untouched by rebuilds.
 - For the NAS fixed-mount layout, the equivalent is
-  `docker compose -f offline_platform/docker/docker-compose.yml up -d --build` from the source
+  `docker compose -f docker/docker-compose.yml up -d --build` from the source
   checkout.
 - Pin a version by changing the `image:` tag when pulling a published image from
   `ghcr.io/freemindtrader/coursera-offline-platform` (published from version tags once the
@@ -434,20 +461,21 @@ Issue templates live in `.github/ISSUE_TEMPLATE/` and the pull-request template 
 - **Bugs and feature requests:** [GitHub Issues](https://github.com/FreemindTrader/coursera-offline-platform/issues)
 - **FAQ:** [docs/community/FAQ.md](docs/community/FAQ.md)
 - **Engineering records:** [docs/engineering](docs/engineering)
-- **Platform docs:** [offline_platform/docs](offline_platform/docs)
+- **Platform docs:** [docs/README.md](docs/README.md)
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [offline_platform/docs](offline_platform/docs) | Setup, architecture, API, user guide, implementation status, testing, known issues |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Architecture, module map, downloader CLI, extension points |
+| [docs/README.md](docs/README.md) | Documentation index: architecture, development, deployment, guides, community and engineering records |
+| [docs/architecture/repository-structure.md](docs/architecture/repository-structure.md) | Directory layout, conventions and where new files belong |
+| [docs/development/DEVELOPMENT.md](docs/development/DEVELOPMENT.md) | Architecture, module map, downloader CLI, extension points |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, tests, conventions, pull requests |
 | [SECURITY.md](SECURITY.md) | Security model, supported versions, private reporting |
 | [docs/LEGAL-AND-CONTENT-USAGE.md](docs/LEGAL-AND-CONTENT-USAGE.md) | Copyright, platform-policy and licensing review |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
-| [COURSERA_IBM_CERTIFICATE_REPORT.md](COURSERA_IBM_CERTIFICATE_REPORT.md) | End-to-end certificate download, audit and Jellyfin verification |
-| [COURSERA_COMPLETENESS_REPORT.md](COURSERA_COMPLETENESS_REPORT.md) | What the completeness audit checks |
+| [docs/investigations/COURSERA_IBM_CERTIFICATE_REPORT.md](docs/investigations/COURSERA_IBM_CERTIFICATE_REPORT.md) | End-to-end certificate download, audit and Jellyfin verification |
+| [docs/investigations/COURSERA_COMPLETENESS_REPORT.md](docs/investigations/COURSERA_COMPLETENESS_REPORT.md) | What the completeness audit checks |
 | [docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md](docs/engineering/JUPYTER-LABS-IMPLEMENTATION.md) | Offline JupyterLab deployment, configuration and evidence |
 | [docs/engineering](docs/engineering) | Decisions, known issues, testing evidence, task state |
 

@@ -13,24 +13,24 @@ It is based on the source tree, the CLI, the 102-test suite and a real archive u
   `%USERPROFILE%\.conda\envs\00-Ian-AI` (Python 3.12.14), which already
   provides FastAPI, SQLAlchemy, uvicorn, httpx, BeautifulSoup, requests and lxml.
 - `pyproject.toml` installs the `dl_coursera` console script from `dl_coursera_run:main`.
-- The downloader itself is usable without installation: `python dl_coursera_run.py`.
+- The downloader itself is usable without installation: `python src/dl_coursera_run.py`.
 - FFmpeg/FFprobe are on `PATH` (9.0.2); MKVToolNix is not installed.
 
 ## 2. Repository structure (existing)
 
 | Path | Role |
 |---|---|
-| `dl_coursera_run.py` | CLI: parsing, download orchestration, media export, audits |
-| `dl_coursera/Crawler.py` | Coursera GraphQL/HTML crawling, course/spec discovery, quizzes, narration URLs |
-| `dl_coursera/DLTaskGatherer.py` | Builds concrete download tasks from the crawl tree |
-| `dl_coursera/Downloader.py` | Streaming downloads to `.part`, resume, retries |
-| `dl_coursera/define.py` | Parsed data structures for courses, modules, lessons, items |
-| `dl_coursera/markup.py` | Reading HTML rewriting and asset-name sanitization |
-| `dl_coursera/completeness.py` | Per-item completeness audit (COMPLETE/PARTIAL/…) |
-| `dl_coursera/certificate.py` | Professional Certificate metadata fetch and cache |
-| `dl_coursera/reading_audio.py` | Narration download, WhisperX alignment, SRT/ASS/MP4 generation |
-| `dl_coursera/media_export/` | Read-only media library export: organizer, artwork, muxer, Jellyfin NFO, manifest, validator |
-| `test/` | 102 unittest tests |
+| `src/dl_coursera_run.py` | CLI: parsing, download orchestration, media export, audits |
+| `src/dl_coursera/Crawler.py` | Coursera GraphQL/HTML crawling, course/spec discovery, quizzes, narration URLs |
+| `src/dl_coursera/DLTaskGatherer.py` | Builds concrete download tasks from the crawl tree |
+| `src/dl_coursera/Downloader.py` | Streaming downloads to `.part`, resume, retries |
+| `src/dl_coursera/define.py` | Parsed data structures for courses, modules, lessons, items |
+| `src/dl_coursera/markup.py` | Reading HTML rewriting and asset-name sanitization |
+| `src/dl_coursera/completeness.py` | Per-item completeness audit (COMPLETE/PARTIAL/…) |
+| `src/dl_coursera/certificate.py` | Professional Certificate metadata fetch and cache |
+| `src/dl_coursera/reading_audio.py` | Narration download, WhisperX alignment, SRT/ASS/MP4 generation |
+| `src/dl_coursera/media_export/` | Read-only media library export: organizer, artwork, muxer, Jellyfin NFO, manifest, validator |
+| `tests/cli/` | 102 unittest tests |
 | `docs/engineering/` | Architecture, decisions, known issues, testing evidence, task state |
 
 ## 3. Existing archive formats (observed)

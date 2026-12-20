@@ -1,0 +1,29 @@
+# Keep the build context small and free of secrets/local data.
+.git
+.github
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
+**/.ruff_cache
+.venv
+.venv-whisperx
+.env
+.env.*
+*.log
+
+# Local app data, previous builds, marketing artifacts and working trees.
+src/backend/data
+src/frontend/dist
+src/frontend/test-results
+src/frontend/playwright-report
+src/frontend/e2e
+src/android
+src/ios
+tests
+docs
+examples
+scripts
+data
+live_investigation

@@ -26,7 +26,7 @@ approval; validated commits to `main` are authorized.
   (onboarding, launch, FAQ, roadmap, release/feedback processes, translations,
   Hacker News/Reddit/Dev.to/Product Hunt/YouTube drafts); docs/LEGAL-AND-CONTENT-USAGE.md;
   `live_investigation/` untracked and git-ignored; version 1.2.0 in
-  `dl_coursera/__init__.py` and `backend/app/config.py`.
+  `src/dl_coursera/__init__.py` and `src/backend/app/config.py`.
 - Automated tests: `TEST VERIFIED` — CLI `Ran 112 tests, OK (skipped=2)`; backend
   `Ran 164 tests, OK`; frontend `11 files / 66 tests passed`; `npm run build` exit 0.
 - Docker quick start: `INTEGRATION VERIFIED` on DGNAS (Docker 24.0.2, Compose v2.20.1)
@@ -84,7 +84,7 @@ through the live API, and record the result. Push is not authorized.
 
 ## Historical — iOS port (completed implementation)
 
-- Implementation: `IMPLEMENTED` (commits f4cf9bb…635ef72, `ios/` + workflow).
+- Implementation: `IMPLEMENTED` (commits f4cf9bb…635ef72, `src/ios/` + workflow).
 - Automated tests: `TEST VERIFIED` — 49 XCTest tests, 0 failures on the GitHub
   Actions iOS simulator (run 50370897644, commit 635ef72).
 - CI build/IPA: `BUILD VERIFIED` — unsigned device build + IPA artifact
@@ -92,7 +92,7 @@ through the live API, and record the result. Push is not authorized.
   success).
 - Physical device (install, playback, AltStore refresh survival): **NOT
   STARTED** — no iPhone available to this workstation; user must follow
-  `ios/BUILD-INSTALL.md`.
+  `src/ios/BUILD-INSTALL.md`.
 
 ## Historical (legacy dl_coursera task, 2026-12-11)
 
@@ -119,13 +119,13 @@ scan/playback and VLC playback were not tested (no server, VLC not installed).
 
 ## Completed (Task 1)
 
-- `dl_coursera/media_export/jellyfin.py`: `ShowInfo`/`SeasonInfo`/`EpisodeInfo`, builders
+- `src/dl_coursera/media_export/jellyfin.py`: `ShowInfo`/`SeasonInfo`/`EpisodeInfo`, builders
   for `tvshow`, `season` and `episodedetails`, atomic `<name>.part` writes, `unchanged`
   detection, `validate_nfo()` and `validate_library(require_media=...)`.
-- `dl_coursera/media_export/artwork.py`: PNG/JPEG header sniffing (no Pillow), poster
+- `src/dl_coursera/media_export/artwork.py`: PNG/JPEG header sniffing (no Pillow), poster
   (square/portrait, min edge 400), fanart (landscape, width 800), square backdrop
   fallback, byte-stable copies, cached downloads, FFmpeg thumbnail extraction.
-- `dl_coursera/certificate.py`: fetch public Professional Certificate metadata (ordered
+- `src/dl_coursera/certificate.py`: fetch public Professional Certificate metadata (ordered
   `courseIds`, titles, descriptions, tagline, partner, logo, `promoPhoto`), cache in
   `.cache/certificate.json` without cookies or signed URLs, `--fetch-certificate` entry.
 - `organizer.py`: `build_certificate_plan()` (certificate = show, certificate `courseIds`
@@ -138,9 +138,9 @@ scan/playback and VLC playback were not tested (no server, VLC not installed).
   `--jellyfin-artwork {auto,off}`, `--fetch-certificate`; Jellyfin NFO is automatic for the
   `jellyfin` profile and metadata-only runs; certificate mode no longer passes an invalid
   `season_mode`.
-- Tests: `test/test_jellyfin_nfo.py` (15) and two new CLI tests.
+- Tests: `tests/cli/test_jellyfin_nfo.py` (15) and two new CLI tests.
 - Docs: README, DEVELOPMENT, ARCHITECTURE, DECISIONS, KNOWN-ISSUES, TESTING and
-  `COURSERA_JELLYFIN_NFO_REPORT.md`.
+  `docs/investigations/COURSERA_JELLYFIN_NFO_REPORT.md`.
 
 ## Completed (Task 2)
 
@@ -157,7 +157,7 @@ scan/playback and VLC playback were not tested (no server, VLC not installed).
   MKVs are H.264 + AAC + SubRip; season numbers/titles/IDs match Coursera; per-season media
   counts equal the archive (16, 8, 8, 6, 9, 16, 15, 14, 15, 3); 10/10 season posters;
   no `.part` files.
-- Report: `COURSERA_IBM_CERTIFICATE_REPORT.md`; machine evidence
+- Report: `docs/investigations/COURSERA_IBM_CERTIFICATE_REPORT.md`; machine evidence
   `../validation_ibm_jellyfin/verify.json`; logs `validation_ibm_certificate_download.log`,
   `validation_ibm_certificate_audit.log`, `validation_ibm_jellyfin_export.log`.
 
@@ -166,7 +166,7 @@ scan/playback and VLC playback were not tested (no server, VLC not installed).
 - `completeness.py`: split `cached_inventory()`/`cached_assets()` into reusable
   `inventory_from_payload()`/`assets_from_payload()`; `verify_course()` and
   `verify_and_report()` accept a pre-built `cached=` asset map.
-- `dl_coursera_run.py`: `_spec_audit_targets()` maps the certificate-root spec cache to the
+- `src/dl_coursera_run.py`: `_spec_audit_targets()` maps the certificate-root spec cache to the
   numbered child course directories (ignoring `resource/`), and the spec audit passes the
   per-course inventory/assets. Before this, `--verify-only --spec` reported `items=0` for
   every course because child courses have no `.cache/crawl.json`.
@@ -174,15 +174,15 @@ scan/playback and VLC playback were not tested (no server, VLC not installed).
   `promoPhoto` files are WebP and previously produced no season poster (reported as 0x0).
 - `organizer.py`: `export_certificate_library()` now writes `profile` into the show
   `media-library.json`; the first export left it `null`.
-- Tests: `SpecAuditTests` in `test/test_completeness.py`; WebP dimension,
-  manifest-profile and missing-course-season-order tests in `test/test_jellyfin_nfo.py`
+- Tests: `SpecAuditTests` in `tests/cli/test_completeness.py`; WebP dimension,
+  manifest-profile and missing-course-season-order tests in `tests/cli/test_jellyfin_nfo.py`
   (102 tests total).
 
 ## Verification evidence (latest run)
 
-- `python -m unittest discover -s test -t .` → `Ran 102 tests in 18.184s`,
+- `python -m unittest discover -s tests/cli -t .` → `Ran 102 tests in 18.184s`,
   `OK (skipped=2)`.
-- `python -m compileall -q dl_coursera dl_coursera_run.py` → exit 0.
+- `python -m compileall -q dl_coursera src/dl_coursera_run.py` → exit 0.
 - `git diff --check` → exit 0.
 - Offline spec audit (`--verify-only --spec`) → 418 items: 220 COMPLETE, 0 PARTIAL,
   0 MISSING, 42 UNSUPPORTED, 156 ACCESS-RESTRICTED; `inventory=cache`.
@@ -226,7 +226,7 @@ Push is not authorized.
 
 ### Evidence
 
-- `python -m unittest discover -s tests -t .` → `Ran 61 tests`, `OK`.
+- `python -m unittest discover -s tests/backend -t .` → `Ran 61 tests`, `OK`.
   `test_real_archive.py` imports `C:\Coursera\Archive\ibm-rag-and-agentic-ai`: 10 courses in
   order, 220 lessons (110 video / 110 reading), real collection title, artwork, subtitles on
   every video.
@@ -250,11 +250,11 @@ Push is not authorized.
 - `services/downloads.py`: the downloader's stdout pipe is closed in `finally`, removing a
   `ResourceWarning` and the handle leak.
 - `ui.test.tsx`: the `ProgressBar` clamp test selected the outer track instead of the fill.
-- `Start-OfflineCoursera.ps1` added, plus `backend/requirements.txt`.
+- `scripts/deployment/Start-OfflineCoursera.ps1` added, plus `src/backend/requirements.txt`.
 
 ### Platform documentation
 
-`offline_platform/docs/` (setup, architecture, API, user guide, implementation status,
+`docs/` (setup, architecture, API, user guide, implementation status,
 testing, known issues, screenshots) and the README section "Offline learning platform".
 
 ### Known non-goals / limits
@@ -284,7 +284,7 @@ data.
 Command (exit non-zero, 45 m 30 s, 444/444 tasks, 0 logged errors):
 
 ```powershell
-python dl_coursera_run.py ibm-ai-workflow --spec --outdir "C:/Coursera/Archive" `
+python src/dl_coursera_run.py ibm-ai-workflow --spec --outdir "C:/Coursera/Archive" `
   --cookies "C:/Coursera/CourseraCookies.txt" --quiz --download-reading-audio --verify-download
 ```
 
@@ -296,14 +296,14 @@ ACCESS-RESTRICTED locked items are expected.
 
 ### Fixes
 
-- `dl_coursera/completeness.py`:
+- `src/dl_coursera/completeness.py`:
   - `_content_stats()` scans only real asset attributes (`img`, `video`, `audio`, `source`,
     `track`, `link`, `script`, `iframe`, `object`, `embed`, `input`) instead of every
     `href`/`src`, so `references.html#smote`-style page links no longer count as assets.
   - `_find_item_dir()` accepts a `claimed` set and `verify_course()` consumes one directory per
     outline item, so repeated slugs in a lesson (`evaluation-metrics` reading + lecture) map to
     their own directories.
-- `offline_platform/backend/app/services/importer.py`:
+- `src/backend/app/services/importer.py`:
   - specialization children keep `skippedItems` and `description` from the spec crawl;
   - `_outline_slots()` places modules and lessons by Coursera `module_index`/`lesson_index`,
     keyed by `module_id`/`lesson_id`, and inserts withheld-only modules/lessons
@@ -312,18 +312,18 @@ ACCESS-RESTRICTED locked items are expected.
     `unavailable`;
   - `import_course_data()` deletes outline rows that Coursera no longer lists, including stale
     modules, so a rescan no longer leaves duplicated rows behind.
-- `dl_coursera_run.py` audit path unchanged; the archive and its original reports were not
+- `src/dl_coursera_run.py` audit path unchanged; the archive and its original reports were not
   rewritten.
 - UI: `LessonView` hides completion for unavailable items and `UnavailableMedia` says
   "No offline copy is available for this item."; quiz pages render once with the self-review
-  callout; `LessonView.test` gained a withheld case; `src/test/setup.ts` cleans the DOM
+  callout; `LessonView.test` gained a withheld case; `src/frontend/src/test/setup.ts` cleans the DOM
   between tests.
 
 ### Verification (executed in this task)
 
-- `python -m unittest discover -s offline_platform/backend/tests -t offline_platform/backend`
+- `python -m unittest discover -s tests/backend -t .`
   → `Ran 66 tests`, `OK`.
-- `python -m unittest discover -s test -t .` (downloader) → `Ran 104 tests`,
+- `python -m unittest discover -s tests/cli -t .` (downloader) → `Ran 104 tests`,
   `OK (skipped=2)`.
 - `npm test` → 4 files, 12 tests passed; `npm run build` → exit 0
   (`index-BDEHv3fa.js`).
@@ -335,7 +335,7 @@ ACCESS-RESTRICTED locked items are expected.
   `ibm-rag-and-agentic-ai`: 418/418 entries.
 - Re-audit of the new archive (cached spec inventory): every course `complete: True`,
   `PARTIAL=0`, `MISSING=0`; 246 COMPLETE, 57 ACCESS-RESTRICTED, 1 UNSUPPORTED.
-- UI evidence: `docs/screenshots/ibm-ai-workflow-{course,outline,video,reading,quiz,withheld}.png`.
+- UI evidence: `docs/screenshots/web/ibm-ai-workflow-{course,outline,video,reading,quiz,withheld}.png`.
 
 ### State
 
@@ -361,13 +361,13 @@ unauthorized.
 - App is already env-driven (`COURSERA_LIBRARY_ROOT`, `OFFLINE_PLATFORM_DATA`,
   `COURSERA_MEDIA_ROOT`, `COURSERA_COOKIES_PATH`, `DL_COURSERA_PYTHON`,
   `OFFLINE_PLATFORM_NO_AUTO_IMPORT`), `/api/health` exists — good fit for a single image.
-- Added (IMPLEMENTING, not yet built/run): `offline_platform/docker/Dockerfile`
+- Added (IMPLEMENTING, not yet built/run): `docker/Dockerfile`
   (node:20 frontend build → python:3.12-slim runtime, serves
-  `frontend/dist`, installs dl_coursera from repo root),
-  `offline_platform/docker/docker-compose.yml` (port 8484→8000, volumes
+  `src/frontend/dist`, installs dl_coursera from repo root),
+  `docker/docker-compose.yml` (port 8484→8000, volumes
   `/volume1/docker/coursera-offline/library`→`/data/library`,
   `/volume1/docker/coursera-offline/appdata`→`/data/app`),
-  `offline_platform/docker/.dockerignore`, `offline_platform/docker/README.md`
+  `.dockerignore`, `docs/deployment/nas-deployment.md`
   (deploy steps + robocopy transfer of `C:/Coursera/Archive` over SMB).
 - Blocked on: NAS SSH credentials (root/admin) to create directories, transfer the
   source, build and run the container. Completion state: `NOT STARTED` for build/run
@@ -396,7 +396,7 @@ for the code fixes. Archive repair was applied in place; no re-download was need
   imported`, `error=""`; log ended with `1468/1468 Downloading...` and `Done :-)`.
 - Archive: `C:\Coursera\Archive\google-data-analytics`; file sampling found `.mp4`,
   `.mp3`, `.srt`, `.html`, and shared CSS/JS/font assets.
-- Final live audit command (exit 0): `python dl_coursera_run.py google-data-analytics
+- Final live audit command (exit 0): `python src/dl_coursera_run.py google-data-analytics
   --outdir "C:/Coursera/Archive" --spec --cookies "C:/Coursera/CourseraCookies.txt"
   --verify-only --completeness-report
   "C:/Coursera/Archive/google-data-analytics/completeness-report.json"`.
@@ -410,21 +410,21 @@ for the code fixes. Archive repair was applied in place; no re-download was need
   --python 3.12 --with sqlalchemy --with pydantic --with fastapi --with uvicorn --with
   httpx --with beautifulsoup4 --with lxml`. The default Python 3.14 lacks those
   packages, so a plain run is UNAVAILABLE in this environment.
-- `python -m py_compile dl_coursera_run.py dl_coursera/completeness.py` -> exit 0.
+- `python -m py_compile src/dl_coursera_run.py src/dl_coursera/completeness.py` -> exit 0.
   `git diff --check` -> exit 0.
 
 ### Fix summary (`8b784ab`)
 
-- `dl_coursera/lib/misc.py`: `safe_component()` bounds Windows filename components;
+- `src/dl_coursera/lib/misc.py`: `safe_component()` bounds Windows filename components;
   `url_basename()` uses it.
-- `dl_coursera/Downloader.py`: long paths via `\\?\`, shortened leaf names,
+- `src/dl_coursera/Downloader.py`: long paths via `\\?\`, shortened leaf names,
   `.filename-map.json`, skip-existing for non-empty files.
-- `dl_coursera_run.py`: `_report_download_failures()` accepts dicts and tuples;
+- `src/dl_coursera_run.py`: `_report_download_failures()` accepts dicts and tuples;
   `_rewrite_asset_references()` also repairs stale signed HTML basenames by matching
   the expiry/HMAC suffix; called after download.
-- `dl_coursera/completeness.py`: `_has_asset()` resolves mapped shortened names.
-- Tests: `test/test_misc.py`, `test/test_downloader_builtin.py`,
-  `test/test_completeness.py` (signed-reference and mapped-asset regressions).
+- `src/dl_coursera/completeness.py`: `_has_asset()` resolves mapped shortened names.
+- Tests: `tests/cli/test_misc.py`, `tests/cli/test_downloader_builtin.py`,
+  `tests/cli/test_completeness.py` (signed-reference and mapped-asset regressions).
 
 ### Archive changes and limits
 
@@ -472,11 +472,11 @@ build/application test was applicable. Reports are created but uncommitted.
 - Its downloader covers lecture MP4, English SRT and raw supplement HTML only
   (`downloader.rs:333`, `369-465`); PDF/VTT/multilingual claims in upstream README are
   documented-only. No timeout, retry, WhisperX or Jellyfin implementation was found.
-- Our platform already implements the learner loop: `offline_platform/backend/app/models.py:29-181`,
-  `offline_platform/frontend/src/pages/{LibraryPage,CoursePage,LearnPage}.tsx`,
-  `offline_platform/frontend/src/components/players.tsx:61-306`, plus WhisperX and
-  Jellyfin pipelines in `dl_coursera/reading_audio.py:404-674` and
-  `dl_coursera/media_export/jellyfin.py:14-219`.
+- Our platform already implements the learner loop: `src/backend/app/models.py:29-181`,
+  `src/frontend/src/pages/{LibraryPage,CoursePage,LearnPage}.tsx`,
+  `src/frontend/src/components/players.tsx:61-306`, plus WhisperX and
+  Jellyfin pipelines in `src/dl_coursera/reading_audio.py:404-674` and
+  `src/dl_coursera/media_export/jellyfin.py:14-219`.
 - Recommendation: **Option B — continue our platform**; adopt upstream ideas (native
   login UX, per-file progress, pacing controls, optional packaging) without copying
   GPLv3 source. Option C is deferred unless native desktop installability becomes a
@@ -495,9 +495,9 @@ State: INTEGRATION VERIFIED (backend + frontend tests and build pass; live UI ve
 
 ### Implemented
 
-- Backend: `offline_platform/backend/app/services/coursera_api.py` (cookie parsing/import,
+- Backend: `src/backend/app/services/coursera_api.py` (cookie parsing/import,
   session check, enrolled courses, slug inspection) and
-  `offline_platform/backend/app/api/routes_coursera.py` (`/api/coursera/session|cookies|
+  `src/backend/app/api/routes_coursera.py` (`/api/coursera/session|cookies|
   enrolled|inspect`); registered in `main.py`. Cookie contents never logged or returned.
 - Frontend: `MyCoursesPage` unified dashboard (states A–E: Download → Downloading (real job
   progress, blue) → Preparing course → Start Learning (0%) → Continue Learning (XX%) →
@@ -510,8 +510,8 @@ State: INTEGRATION VERIFIED (backend + frontend tests and build pass; live UI ve
 
 ### Evidence
 
-- Backend: `python -m unittest discover -s tests` → 83 tests OK (16 new in
-  `tests/test_coursera_api.py`), interpreter `.conda/envs/00-Ian-AI/python.exe`.
+- Backend: `python -m unittest discover -s tests/backend -t .` → 83 tests OK (16 new in
+  `tests/backend/test_coursera_api.py`), interpreter `.conda/envs/00-Ian-AI/python.exe`.
 - Frontend: `npm test` → 22 passed (10 new in `src/lib/courseStates.test.ts`); `npm run build`
   (tsc + vite) OK.
 - Live UI verification with screenshots: dashboard states, Continue Learning resuming the last
@@ -550,7 +550,7 @@ State: INTEGRATION VERIFIED (96 backend tests OK, 22 frontend tests OK, build cl
 
 ### Evidence
 
-- Backend 96 tests OK (tests/test_auth.py new); frontend 22 OK; build clean.
+- Backend 96 tests OK (tests/backend/test_auth.py new); frontend 22 OK; build clean.
 - Live: login POST opened Chromium at coursera.org (phase waiting), cancel closed it; status
   correctly reports the expired stored session without retry loops; programs endpoint groups
   real specializations (IBM AI Enterprise Workflow 6 courses/304 lessons etc.); screenshots
@@ -576,7 +576,7 @@ State: INTEGRATION VERIFIED (96 backend tests OK, 22 frontend tests OK, build cl
 Branch `feature/coursera-dl-gui-downloader`, HEAD `5d2fe36` (pushed to GitHub).
 
 - Compose paths corrected to `/volume1/docker/00-Docker/coursera-offline/` in
-  `offline_platform/docker/{docker-compose.yml,README.md}`; committed and pushed as
+  `docker/{docker-compose.yml,README.md}`; committed and pushed as
   `5d2fe36`.
 - Source copied to NAS: robocopy repo → `\\10.86.12.88\docker\00-Docker\coursera-offline\src`
   (203 files, 4.69 MB, 0 FAILED; excludes .git, node_modules, data, live_investigation etc.).
@@ -592,7 +592,7 @@ Branch `feature/coursera-dl-gui-downloader`, HEAD `5d2fe36` (pushed to GitHub).
 - 22 GB library copy `C:\Coursera\Archive` →
   `\\10.86.12.88\docker\00-Docker\coursera-offline\library\Archive` running in background
   (robocopy /E /MT:8, task fg8kdl). Video-playback verification must wait until it finishes.
-- Local DB `backend/data/platform.db` deliberately NOT copied (its settings rows would
+- Local DB `src/backend/data/platform.db` deliberately NOT copied (its settings rows would
   override container env). Fresh DB auto-imports from the mounted library.
 - State: `IMPLEMENTING` — build in progress; acceptance verification (LAN UI, video
   playback, persistence, container health) not yet executed.
@@ -655,7 +655,7 @@ State: `BUILD VERIFIED` — publish repo `FreemindTrader/coursera-offline-platfo
 `main`, commits `3d64d26` (platform sync) and `95847b8` (README redesign), pushed.
 
 - The publish repo was 5 commits behind the working branch; the platform code
-  (`offline_platform/`, `dl_coursera/`, Docker setup) was synced and its suites re-run
+  (`src/`, `src/dl_coursera/`, Docker setup) was synced and its suites re-run
   there: backend 103 tests OK, downloader 104 tests OK (skipped 2), frontend 22 tests OK,
   `npm run build` clean.
 - 7 fresh screenshots captured with Playwright (1440×900 @2x) from the running app
@@ -765,8 +765,8 @@ State: `INTEGRATION VERIFIED`. Commits: dl_coursera `428d988`, coursera-offline-
 `c6c5518`, both pushed; NAS rebuilt and verified live.
 
 - Symptom: after the download-job resume fix, every resumed job failed immediately with
-  `ModuleNotFoundError: No module named 'requests'` (`dl_coursera_run.py` line 16).
-- Root cause: `offline_platform/docker/Dockerfile` installed the dl_coursera package
+  `ModuleNotFoundError: No module named 'requests'` (`src/dl_coursera_run.py` line 16).
+- Root cause: `docker/Dockerfile` installed the dl_coursera package
   with `pip install --no-deps /app`, and the backend requirements do not cover the
   downloader's dependencies (requests, tqdm, Jinja2). Downloads had worked earlier only
   because dependencies had been pip-installed manually inside a previous container;
@@ -845,16 +845,16 @@ the media streaming routes in `routes_media.py` for serving lessons to a device.
 
 State: `BUILD VERIFIED` + `TEST VERIFIED` (device acceptance NOT executed).
 Commits: dl_coursera `d91fa2e` + `04e146e` (branch `feature/coursera-dl-gui-downloader`),
-publish repo (android/ synced), both pushed.
+publish repo (src/android/ synced), both pushed.
 
 - Delivered per the owner's Android APK implementation prompt: native Kotlin/Compose app
-  under `android/` (4 tabs, offline-first Room cache, selective lesson sync with
+  under `src/android/` (4 tabs, offline-first Room cache, selective lesson sync with
   explicit "Sync Selected to Phone", WorkManager download engine with verified HTTP
   Range/206 + If-Range resume and atomic finalize, Media3 playback with local VTT
   subtitles and resume position, progress reconciliation policy with tests, sanitized
   offline readings with cached assets, LAN-only cleartext allowlist in
   network_security_config).
-- Verified backend contract first (android/docs/API-CONTRACT.md): ModuleOut has no id,
+- Verified backend contract first (src/android/docs/API-CONTRACT.md): ModuleOut has no id,
   ResourceOut has no size (estimates flagged incomplete), ProgressOut carries
   updated_at, resource file endpoint returns 206/Accept-Ranges/Last-Modified (live
   test + new automated test `test_video_resource_supports_http_range_resume`).
@@ -1005,7 +1005,7 @@ State: `INTEGRATION VERIFIED` on the emulator. Commit `da35bff`
 
 ### Still open
 
-- Publish-repo (`coursera-offline-platform`) `android/` copy of the manifest fix
+- Publish-repo (`coursera-offline-platform`) `src/android/` copy of the manifest fix
   is not synced.
 - Full 110-file transfer completion and airplane-mode playback acceptance are
   still pending (multi-GB over Wi-Fi).
@@ -1030,7 +1030,7 @@ Branch `feature/coursera-dl-gui-downloader`, commits on top of `2334c92`, local 
 
 ### What was built
 
-- **Backend** (`offline_platform/backend`): `services/device_pairing.py` +
+- **Backend** (`src/backend`): `services/device_pairing.py` +
   `api/routes_device.py` + `Device`/`DeviceSession` models. `POST /api/device/pair`
   is private-LAN-gated (HTTP 403 otherwise) and generates an ECDSA P-256 key pair
   per device — only the public key is stored; the private key is transferred once.
@@ -1056,11 +1056,11 @@ Branch `feature/coursera-dl-gui-downloader`, commits on top of `2334c92`, local 
 
 ### Evidence
 
-- Backend: `python -m unittest discover -s tests` → **122 tests OK** (incl. 10 new
-  `tests/test_device_auth.py`: LAN gating, key transferred once, roundtrip +
+- Backend: `python -m unittest discover -s tests/backend -t .` → **122 tests OK** (incl. 10 new
+  `tests/backend/test_device_auth.py`: LAN gating, key transferred once, roundtrip +
   single-use nonce + wrong key 401, revocation, pairing limit, enforcement
   matrix). Env note: backend tests run in a fresh `.venv` inside
-  `offline_platform/backend` (system Python 3.14 lacks the deps).
+  `src/backend` (system Python 3.14 lacks the deps).
 - Android: `:app:assembleDebug` + `:app:testDebugUnitTest` exit 0 (4 new signer
   tests: roundtrip, message sensitivity, tamper rejection, CRLF PEM tolerance).
 - **Live integration (enforcement ON, LAN trust OFF, so every request needs a
@@ -1094,12 +1094,12 @@ single location; never copy it into repositories, logs or transcripts).
   the workstation, error 53) to `scp -O` over SSH — the Synology SFTP subsystem
   rejects absolute `/volume1` targets, the legacy SCP protocol works.
 - Files synced (hash-verified against the NAS tree, which was otherwise current):
-  `backend/app/{main,models,config}.py`, `backend/app/api/routes_device.py`,
-  `backend/app/services/device_pairing.py`, `backend/requirements.txt`,
-  `backend/tests/{test_device_auth,test_api}.py`,
+  `src/backend/app/{main,models,config}.py`, `src/backend/app/api/routes_device.py`,
+  `src/backend/app/services/device_pairing.py`, `src/backend/requirements.txt`,
+  `tests/backend/{test_device_auth,test_api}.py`,
   `docker/docker-compose.yml` (now sets `OFFLINE_PLATFORM_DEVICE_AUTH: "1"`).
 - Rebuild: `docker compose up -d --build` in compose project **`docker`** (the
-  container was originally created from `offline_platform/docker/` as the compose
+  container was originally created from `docker/` as the compose
   working directory — running from `src/` creates a conflicting second project).
   2 m 2 s, container recreated, `Up (healthy)`.
 - Container verified: `cryptography 51.0.1` installed, `OFFLINE_PLATFORM_DEVICE_AUTH=1`.
@@ -1142,7 +1142,7 @@ State: INTEGRATION VERIFIED (app functions exercised on emulator against live dg
 
 ### LAN full-speed download (commit fbe1e70)
 
-- New `android/.../download/DownloadLanes.kt`: lane decision = queue size when the
+- New `src/android/.../download/DownloadLanes.kt`: lane decision = queue size when the
   network is unmetered or the server host is a private address, else the user
   concurrency setting. `SyncWorker.doWork` computes `isUnmeteredNetwork()` via
   ConnectivityManager and sizes the Semaphore from that.
@@ -1228,7 +1228,7 @@ Fix (commit 2ed9b10):
 - Engine pool raised to `pool_size=10, max_overflow=20, pool_timeout=10`.
 
 Verification:
-- Backend tests: 122 passed (`pytest offline_platform/backend/tests`, Python 3.12 venv).
+- Backend tests: 122 passed (`pytest tests/backend`, Python 3.12 venv).
 - Deployed to dgnas (files streamed over SSH into
   `/volume1/docker/00-Docker/coursera-offline/src`, `docker compose up -d --build`,
   container Up (healthy), `/api/health` 200 with 95 courses / 5833 lessons).
@@ -1243,7 +1243,7 @@ Verification:
 ## 2026-12-18 — Android player: fullscreen toggle / remove black bars
 
 Owner reported the lesson video showed black bars (letterboxed) and asked to make it
-full screen. Change scoped to `android/.../ui/player/PlayerScreen.kt` only; the
+full screen. Change scoped to `src/android/.../ui/player/PlayerScreen.kt` only; the
 maintained repo is this one (`coursera-offline-platform`), not legacy `dl_coursera`.
 
 - Root cause: the Media3 `PlayerView` had no `resizeMode`, so its default
@@ -1263,7 +1263,7 @@ Verification (commands executed):
   JDK 17 + SDK 34 → `BUILD SUCCESSFUL in 1m 37s`, 46/46 tasks executed.
 - Unit tests: `tests=37 skipped=0 failures=0 errors=0` (parsed from
   `app/build/test-results/testDebugUnitTest/*.xml`).
-- APK: `android/app/build/outputs/apk/debug/app-debug.apk` (21,617,070 bytes,
+- APK: `src/android/app/build/outputs/apk/debug/app-debug.apk` (21,617,070 bytes,
   2026-12-18 01:50), newer than the previous latest build.
 - `git diff --stat`: 1 file changed, 70 insertions(+), 10 deletions(-).
 
@@ -1309,7 +1309,7 @@ State: `INTEGRATION VERIFIED`. Committed and pushed to GitHub `main`.
 
 ## 2026-12-18 — Project Ian: Coursera Jupyter labs (Phase 1 investigation)
 
-Full evidence report: `docs/engineering/COURSERA-JUPYTER-LABS-INVESTIGATION.md`.
+Full evidence report: `docs/investigations/COURSERA-JUPYTER-LABS-INVESTIGATION.md`.
 Repo `main` @ `4e5b3e4`, working tree clean before the report; no production code
 changed and nothing committed for this phase.
 
@@ -1356,7 +1356,7 @@ Implemented:
   notebook badge and lesson-type label.
 
 Verification executed:
-- Backend: `python -m unittest discover -s tests -t .` -> `Ran 132 tests`, `OK`.
+- Backend: `python -m unittest discover -s tests/backend -t .` -> `Ran 132 tests`, `OK`.
 - Frontend: `npm test` -> 5 files, 24 tests passed; `npm run build`
   (`tsc --noEmit && vite build`) exit 0.
 - Real archive: `AIF360-tutorial.ipynb.zip` -> valid nbformat 4 notebook,
@@ -1485,8 +1485,8 @@ Implemented:
   previous raw-reading fallback remains for lessons without a parsed quiz.
 
 Verification executed:
-- Backend: `python -m unittest discover -s tests -t .` → `Ran 147 tests in
-  6.963s`, `OK` (13 new in `tests/test_quizzes.py`; existing 134 pass).
+- Backend: `python -m unittest discover -s tests/backend -t .` → `Ran 147 tests in
+  6.963s`, `OK` (13 new in `tests/backend/test_quizzes.py`; existing 134 pass).
 - Frontend: `npm test` → 6 files / 32 tests passed (8 new in
   `QuizView.test.tsx`).
 - Frontend: `npm run build` → `tsc --noEmit && vite build` exit 0.
@@ -1541,8 +1541,8 @@ Implemented:
   completed downloads refresh sections without a full reload.
 
 Verification executed:
-- Backend: `python -m unittest discover -s tests -t .` → `Ran 159 tests in 8.319s`,
-  `OK` (12 new tests in `tests/test_learning.py`; existing 147 pass).
+- Backend: `python -m unittest discover -s tests/backend -t .` → `Ran 159 tests in 8.319s`,
+  `OK` (12 new tests in `tests/backend/test_learning.py`; existing 147 pass).
 - Frontend: `npm test` → 9 files / 59 tests passed (6 Current Learning page tests,
   12 My Courses page tests, 2 App route/sidebar tests, 17 course-state tests).
 - Frontend: `npm run build` → `tsc --noEmit && vite build` exit 0.
@@ -1552,8 +1552,8 @@ Verification executed:
   Specializations collapsed by default and toggled with correct `aria-expanded`,
   downloaded courses 44 Start Learning + 2 Continue Learning. Enrolled list/jobs
   were a clearly synthetic route fixture (no live Coursera call); screenshots
-  `docs/screenshots/current-learning*.png` and
-  `docs/screenshots/my-courses-learning*.png`.
+  `docs/screenshots/web/current-learning*.png` and
+  `docs/screenshots/web/my-courses-learning*.png`.
 
 Limitations:
 - Provider/university for standalone local archives is not in crawl.json and
@@ -1582,7 +1582,7 @@ deployment and live verification (2026-12-18)".
   SHA-256 parity confirmed against committed blobs. NAS `appdata/`, `library/`,
   `labs.env`, `lab-requirements/` untouched.
 - Rebuild only platform compose project `docker` from
-  `.../src/offline_platform/docker`: `sudo -S /usr/local/bin/docker compose
+  `.../docker`: `sudo -S /usr/local/bin/docker compose
   -f docker-compose.yml up -d --build` → exit 0 in 76 s; image
   `sha256:77170a5eb78703a3e7149ba72abd9039bbaef6172e7bda1ce0d5ee81062d792f`;
   container `Up (healthy)`.
@@ -1637,7 +1637,7 @@ exist in the source. DGNAS already ran the 2026-12-18 quiz/Jupyter build
 (image `sha256:77170a5eb787…`), so deployment was not the cause.
 
 Implemented:
-- `dl_coursera_run.py --sync-missing` with resource-level completeness,
+- `src/dl_coursera_run.py --sync-missing` with resource-level completeness,
   forced fresh inventory, idempotent downloads and `.cache/resource-sync.json`.
 - Cache invalidation now preserves the previous inventory as `.prev` and
   restores it when a crawl fails (expired cookies/network).
@@ -1651,9 +1651,9 @@ Implemented:
   `test_real_archive.py` for the new option key and the now-present quizzes.
 
 Verification executed:
-- CLI `python -m unittest discover -s test -t .` → `Ran 108 tests`,
+- CLI `python -m unittest discover -s tests/cli -t .` → `Ran 108 tests`,
   `OK (skipped=2)`.
-- Backend `python -m unittest discover -s tests -t .` → `Ran 160 tests`, `OK`.
+- Backend `python -m unittest discover -s tests/backend -t .` → `Ran 160 tests`, `OK`.
 - Frontend `npm test` → 10 files / 60 tests passed; `npm run build` exit 0.
 - Local sync: 11 quiz HTML files created; all 11 parsed to 59 questions with 0
   warnings; repeat sync `0 missing, 489 skipped existing`.
@@ -1689,7 +1689,7 @@ wrong. The user supplied two authorized LTI lab URLs and their Skills Network
 the ordinary course-material inventory did not list.
 
 Implemented:
-- `dl_coursera/lti_notebooks.py` resolves the authenticated user id and queries
+- `src/dl_coursera/lti_notebooks.py` resolves the authenticated user id and queries
   `onDemandLtiDescriptions.v1/{uid}~{course_id}~{item_id}` for `ungradedLti`
   items. Only `.ipynb` URLs returned by Coursera are fetched; no URL is guessed.
 - Each valid notebook is stored as `lti-<item>-<name>.ipynb.zip` in a stable
@@ -1757,31 +1757,31 @@ downloaded and visible in the platform, using only authorized Coursera URLs;
 never fabricate quizzes, notebooks, datasets or answer keys.
 
 Implemented in `a9bb89f`:
-- `offline_platform/backend/app/services/importer.py` — `_fallback_lesson_type()`;
+- `src/backend/app/services/importer.py` — `_fallback_lesson_type()`;
   a declared `quiz` lesson is kept only with a reading `.html/.htm` resource;
   re-import of a `quiz` lesson with resources but no parsed `Quiz` falls back
   to the real media kind; missing quiz items with no files stay
   `quiz`/unavailable.
-- `offline_platform/backend/app/services/labs.py` — `_referenced_files()` only
+- `src/backend/app/services/labs.py` — `_referenced_files()` only
   counts filenames near real file-access calls, maps remote URLs to basenames,
   and excludes files the notebook writes itself (write/append/exclusive
   `open(...)`, even if read back).
-- `dl_coursera/lti_notebooks.py` — `_data_assets()` downloads `.csv/.tsv/.json/
+- `src/dl_coursera/lti_notebooks.py` — `_data_assets()` downloads `.csv/.tsv/.json/
   .txt` URLs found in notebook cells into the notebook ZIP by basename (max
   20 MB, atomic `.part`); existing notebook bytes are reused; report adds
   `assets_downloaded`, `asset_failures` and per-item `assets`.
-- `offline_platform/backend/app/services/downloads.py` — `_cancelled.get(job_id)`
+- `src/backend/app/services/downloads.py` — `_cancelled.get(job_id)`
   on a `set` caused `AttributeError` on exit code 1, killing the job thread and
   leaving jobs stuck `running`; changed to `job_id in _cancelled`; `_update()`
   retries transient SQLite `OperationalError` up to 5 times.
   `database.py` SQLite timeout 20 s → 60 s.
-- `dl_coursera_run.py` — `_report_download_failures()` accepts dict/tuple/
+- `src/dl_coursera_run.py` — `_report_download_failures()` accepts dict/tuple/
   object/string entries and non-string tracebacks; `_announce_newer_version()`
   is non-fatal and `get_latest_app_version()` / `misc.py` has a 10 s timeout.
-- `offline_platform/frontend/src/components/LessonView.tsx` — notebook-only
+- `src/frontend/src/components/LessonView.tsx` — notebook-only
   lessons render Launch Lab as the primary content instead of
   `<UnavailableMedia>`.
-- Tests: `test/test_resource_sync.py`, `test_downloads.py`, `test_importer.py`,
+- Tests: `tests/cli/test_resource_sync.py`, `test_downloads.py`, `test_importer.py`,
   `test_labs.py`, `test_quizzes.py`, `LessonView.test.tsx`.
 
 Archive repair executed on DGNAS:
@@ -1819,14 +1819,14 @@ Deployment and backups on DGNAS:
   (`_cancelled` fix; currently running). Container `coursera-offline-platform`,
   health `{"status":"ok","courses":150,"lessons":9345}`.
 - Source parity: all 13 changed runtime/backend/frontend files match SHA-256 on
-  the NAS; only `test/test_resource_sync.py` is an older root-owned copy there
+  the NAS; only `tests/cli/test_resource_sync.py` is an older root-owned copy there
   (tests are not executed on the NAS).
 
 Verification executed (local):
-- CLI `python -m unittest discover -s test -t .` → `Ran 112 tests`,
+- CLI `python -m unittest discover -s tests/cli -t .` → `Ran 112 tests`,
   `OK (skipped=2)`.
 - Backend `"<workspace>/.venv-whisperx/Scripts/python.exe" -m unittest discover
-  -s tests -t .` (cwd `offline_platform/backend`) → `Ran 164 tests`, `OK`.
+  -s tests/backend -t .` (from the repository root) → `Ran 164 tests`, `OK`.
 - Frontend `npm test` → 10 files / 60 tests passed; `npm run build` exit 0
   (frontend unchanged since that run; later edits were backend/downloader/doc).
 - `git diff --check` → exit 0 (CRLF notices only).
@@ -1850,3 +1850,66 @@ Residual limitations:
   `environment=ready` and Launch Lab.
 - `dgnas.pcguard.com:8484` timed out from the workstation over IPv6; use
   `http://10.86.12.88:8484` and reload to pick up the current bundle.
+
+## Repository structure reorganization (2026-12-20)
+
+Objective: reorganize the repository into a clean, maintainable layout and update every
+affected reference, without committing or pushing automatically (per the dropped task
+instruction).
+
+Completion state: `INTEGRATION VERIFIED` (local builds/tests/runtime and DGNAS Docker
+build/container smoke verified; GitHub Actions were not run because the changes remain
+uncommitted and unpushed).
+
+- Moves (via `git mv`, history preserved): `dl_coursera/` -> `src/dl_coursera/`;
+  `dl_coursera_run.py` -> `src/dl_coursera_run.py`; `dl_coursera_nuitka.py` ->
+  `scripts/build/dl_coursera_nuitka.py`; `offline_platform/backend/` -> `src/backend/`;
+  `offline_platform/frontend/` -> `src/frontend/`; `offline_platform/backend/tests/` ->
+  `tests/backend/`; `test/` -> `tests/cli/`; `example/` -> `examples/`; `android/` ->
+  `src/android/`; `ios/` -> `src/ios/`; `offline_platform/Start-OfflineCoursera.ps1` ->
+  `scripts/deployment/Start-OfflineCoursera.ps1`; `offline_platform/docker/*` ->
+  `docker/` (Dockerfiles and NAS Compose files), `.dockerignore` at root, Docker README ->
+  `docs/deployment/nas-deployment.md`; platform docs mapped into `docs/{architecture,
+  development,deployment,guides}/`; root investigation reports and the Jupyter labs
+  investigation -> `docs/investigations/`; `DEVELOPMENT.md` ->
+  `docs/development/DEVELOPMENT.md`; `doc/*.png` -> `docs/screenshots/cli/`;
+  `docs/screenshots/android-*.png` -> `docs/screenshots/android/`; remaining screenshots
+  -> `docs/screenshots/web/`.
+- New: `tests/__init__.py` and `tests/backend/__init__.py` (path setup for the test
+  layout), `docs/README.md` documentation index, `docs/architecture/repository-structure.md`
+  placement guide.
+- Reference updates: `pyproject.toml` (setuptools src layout), `MANIFEST.in`, backend
+  `app/config.py` (`SRC_DIR`, `FRONTEND_DIST`, `DOWNLOADER_SCRIPT`) and `main.py`, Nuitka
+  script, PowerShell launcher, Dockerfiles, `.dockerignore`, all Compose files, GitHub
+  workflows (`platform.yml`, `nuitka.yml`, `test.yml`, `test-single.yml`, `ios.yml`,
+  `publish-container.yml`), Dependabot directories, issue/PR templates, tests, Playwright
+  screenshot output and all documentation links/path references.
+
+Verification executed:
+- CLI: `python -m unittest discover -s tests/cli -t .` -> `Ran 112 tests, OK (skipped=2)`.
+- Backend: `../../.venv-whisperx/Scripts/python.exe -m unittest discover -s tests/backend -t .`
+  from the repository root -> `Ran 164 tests, OK`.
+- Frontend: `cd src/frontend && npm test` -> `11 files / 66 tests passed`;
+  `npm run build` -> exit 0 (`dist/index.html`, `dist/assets/index-Zjg19WSm.js`).
+- Package build: `python -m pip wheel --no-deps .` -> wheel built
+  (`dl_coursera-1.2.0`, 40 files, package data and `dl_coursera` console script present);
+  sdist built with `build --sdist` (73 files including resource bundle, `tests/cli` and
+  `docs/development/DEVELOPMENT.md`).
+- Runtime startup: backend launched from `src/backend` layout with the built
+  `src/frontend/dist`; `/api/health` returned `status=ok version=1.2.0 database=true`,
+  `/` served `<div id="root">`, and `/assets/index-Zjg19WSm.js` returned HTTP 200.
+- Documentation: relative Markdown link/image audit across 63 Markdown files -> 0 broken
+  links; 35 screenshots (web 24, android 8, cli 3) unique (0 duplicate hashes).
+- Config/CI: all Compose and GitHub YAML files parse; PowerShell launcher parses and
+  resolves `src/backend` and `src/frontend/dist`; workflow/Dependabot referenced paths
+  exist.
+- Deployment: DGNAS (Docker 24.0.2, Compose v2.20.1) compose config valid for root,
+  root labs, NAS and NAS labs Compose files; `docker build -f docker/Dockerfile .` from
+  the reorganized tree succeeded; isolated container `coursera-reorg-verify` on port 18484
+  returned healthy `/api/health`, SPA root, HTTP 200 asset, and `python
+  /app/src/dl_coursera_run.py --version` / `dl_coursera --version` -> 1.2.0. Temporary
+  container, image and files removed; production `coursera-offline-platform` container
+  remained healthy and untouched.
+- Git: no commit or push was made (per the task instruction); `git mv` renames are staged,
+  edits remain unstaged, and two new files are untracked (`tests/__init__.py`,
+  `docs/architecture/repository-structure.md`).

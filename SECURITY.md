@@ -49,7 +49,7 @@ public disclosure.
   dependency manifests on a scheduled/ advisory basis.
 - **Known limitations.** Single-user SQLite database; no multi-tenant isolation. See
   [docs/engineering/KNOWN-ISSUES.md](docs/engineering/KNOWN-ISSUES.md) and
-  [offline_platform/docs/known-issues.md](offline_platform/docs/known-issues.md).
+  [docs/development/platform-known-issues.md](docs/development/platform-known-issues.md).
 
 ## Out of scope
 

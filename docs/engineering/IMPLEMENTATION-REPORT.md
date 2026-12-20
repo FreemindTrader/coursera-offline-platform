@@ -8,22 +8,22 @@ Branch: master
 Commit: UNKNOWN (local commit is created after this report; hash is in the final completion report)
 Applicable SOP: SOP-000 v1.0, SOP-004 v1.0, SOP-005 v1.0, SOP-007 v1.0, SOP-009 v1.0, SOP-010 v1.0
 Files changed:
-  dl_coursera/define.py
-  dl_coursera/Crawler.py
-  dl_coursera/DLTaskGatherer.py
-  dl_coursera/markup.py
-  dl_coursera/reading_audio.py
-  dl_coursera/resource/template/supplement.html
-  dl_coursera_run.py
-  test/test_reading_audio.py
-  test/test_reading_audio_postprocess.py
+  src/dl_coursera/define.py
+  src/dl_coursera/Crawler.py
+  src/dl_coursera/DLTaskGatherer.py
+  src/dl_coursera/markup.py
+  src/dl_coursera/reading_audio.py
+  src/dl_coursera/resource/template/supplement.html
+  src/dl_coursera_run.py
+  tests/cli/test_reading_audio.py
+  tests/cli/test_reading_audio_postprocess.py
   README.md
-  DEVELOPMENT.md
+  docs/development/DEVELOPMENT.md
   docs/engineering/*.md
-  AUDIO_ONLY_INVESTIGATION.md
-  COURSERA_AUDIO_LIVE_INVESTIGATION.md
+  docs/investigations/AUDIO_ONLY_INVESTIGATION.md
+  docs/investigations/COURSERA_AUDIO_LIVE_INVESTIGATION.md
 Build status: BUILD VERIFIED — python -m compileall -q exit 0
-Tests executed: python -m unittest discover -s test -t . -v
+Tests executed: python -m unittest discover -s tests/cli -t . -v
 Tests passed: 28 (2 authenticated API tests skipped by environment)
 Tests failed: 0
 Integration verification: Partial. Real 265.944 s narration packaged to H.264/AAC MP4 with

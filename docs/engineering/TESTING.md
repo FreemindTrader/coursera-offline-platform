@@ -14,9 +14,9 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s test -t .` | `Ran 102 tests in 19.508s` — `OK (skipped=2)` |
-| `python dl_coursera_run.py --help` | exit 0; lists the audio, media-export, Jellyfin and completeness flags |
-| `python -m compileall -q dl_coursera dl_coursera_run.py` | exit 0 |
+| `python -m unittest discover -s tests/cli -t .` | `Ran 102 tests in 19.508s` — `OK (skipped=2)` |
+| `python src/dl_coursera_run.py --help` | exit 0; lists the audio, media-export, Jellyfin and completeness flags |
+| `python -m compileall -q dl_coursera src/dl_coursera_run.py` | exit 0 |
 | `git diff --check` | exit 0; no whitespace errors |
 | Metadata-only Jellyfin export (real course archive) | exit 0; `20 NFO written`, `16` thumbnails, `poster=yes fanart=yes` |
 | Second metadata-only run | `0 NFO written, 20 unchanged`; `0 exported, 16 kept` |

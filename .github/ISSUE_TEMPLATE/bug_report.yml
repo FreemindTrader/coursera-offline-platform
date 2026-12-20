@@ -36,7 +36,7 @@ body:
       label: Deployment method
       options:
         - Docker Compose (root quick install)
-        - Docker Compose (offline_platform/docker NAS layout)
+        - Docker Compose (docker/ NAS layout)
         - Manual / Python + Node
         - Windows launcher
         - Other

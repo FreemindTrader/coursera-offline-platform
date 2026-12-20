@@ -12,14 +12,14 @@ deployed to the NAS and verified live on 2026-12-18 (see deployment record in
 
 ## Components
 
-- `offline_platform/backend/app/models.py` — new tables: `quizzes` (one-to-one
+- `src/backend/app/models.py` — new tables: `quizzes` (one-to-one
   with `lessons`, source path/hash, format version, warnings, grading mode),
   `quiz_questions` (key, source id, position, type, sanitized prompt HTML,
   points, local-only answer metadata), `quiz_options` (key, position, sanitized
   text HTML) and `quiz_attempts` (user key, status, answers JSON, optional local
   score, timestamps). `create_all` creates the tables at startup; no existing
   table columns changed.
-- `offline_platform/backend/app/services/quizzes.py` — detects `div.quiz-question`
+- `src/backend/app/services/quizzes.py` — detects `div.quiz-question`
   pages, parses `div.quiz-prompt` and `ul.quiz-options` radio/checkbox inputs
   into `text`, `single_choice`, `multiple_choice` or `unknown` questions,
   sanitizes prompt/option/description HTML (removes scripts, forms, inputs,
@@ -28,13 +28,13 @@ deployed to the NAS and verified live on 2026-12-18 (see deployment record in
   local grader for quizzes that carry complete locally authored answer metadata.
   Imported downloaded quizzes are stored with `grading_available=false`,
   `grading_mode='ungraded'` and the ungraded warning.
-- `offline_platform/backend/app/services/importer.py` — parses a quiz lesson's
+- `src/backend/app/services/importer.py` — parses a quiz lesson's
   HTML resource during import/rescan. Unchanged source keeps the quiz id and
   question rows (attempts survive); changed source rebuilds questions while
   keeping the quiz id and attempts; a source that is no longer a quiz page
   removes the normalized quiz. `ImportStats` now reports `quizzes` and
   `quiz_questions`.
-- `offline_platform/backend/app/api/routes_quizzes.py` — registered under
+- `src/backend/app/api/routes_quizzes.py` — registered under
   `/api/quizzes` with the device-auth guard:
   - `GET /api/quizzes/lesson/{lesson_id}` — normalized quiz, asset placeholder
     replaced with the real course id, relative `source_file`.
@@ -49,11 +49,11 @@ deployed to the NAS and verified live on 2026-12-18 (see deployment record in
     the submission and returns review. Ungraded quizzes return `graded=false`,
     `score=null`, `max_score=null` and review entries with `graded=false` and
     no answer keys.
-- `offline_platform/backend/app/schemas.py` / `services/library.py` — quiz API
+- `src/backend/app/schemas.py` / `services/library.py` — quiz API
   schemas; `LessonOut.has_quiz` tells the client whether a normalized quiz
   exists.
-- `offline_platform/frontend/src/api.ts` and
-  `offline_platform/frontend/src/components/QuizView.tsx` — quiz types/helpers
+- `src/frontend/src/api.ts` and
+  `src/frontend/src/components/QuizView.tsx` — quiz types/helpers
   and interactive player: text areas, radio single choice, checkbox multiple
   choice, unsupported-type warning, draft save, submit, review, retry and
   attempt history. `LessonView` renders `QuizView` when `lesson.has_quiz` is
@@ -71,10 +71,10 @@ local, not official Coursera grading. Partial metadata leaves the quiz ungraded.
 
 ## Verification evidence (2026-12-18)
 
-- Backend: `python -m unittest discover -s tests -t .` (from `offline_platform/backend`)
-  → `Ran 147 tests in 6.963s`, `OK` (13 new tests in `tests/test_quizzes.py`;
+- Backend: `python -m unittest discover -s tests/backend -t .` (from the repository root)
+  → `Ran 147 tests in 6.963s`, `OK` (13 new tests in `tests/backend/test_quizzes.py`;
   existing 134 still pass).
-- Frontend: `npm test` (from `offline_platform/frontend`) → 6 files, 32 tests
+- Frontend: `npm test` (from `src/frontend`) → 6 files, 32 tests
   passed (8 new in `QuizView.test.tsx`).
 - Frontend: `npm run build` → `tsc --noEmit && vite build` exit 0.
 - `git diff --check` → exit 0 (only expected Git LF/CRLF warnings).

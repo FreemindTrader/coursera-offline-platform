@@ -9,12 +9,12 @@
 # .env to change the port, data directory or authentication defaults.
 #
 # For an existing NAS/server layout with fixed bind mounts see
-# offline_platform/docker/docker-compose.yml.
+# docker/docker-compose.yml.
 services:
   coursera-offline-platform:
     build:
       context: .
-      dockerfile: offline_platform/docker/Dockerfile
+      dockerfile: docker/Dockerfile
     image: coursera-offline-platform:local
     container_name: ${PLATFORM_CONTAINER_NAME:-coursera-offline-platform}
     restart: unless-stopped

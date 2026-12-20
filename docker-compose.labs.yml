@@ -11,7 +11,7 @@ name: coursera-labs
 services:
   coursera-jupyterlab:
     build:
-      context: ./offline_platform
+      context: .
       dockerfile: docker/Dockerfile.labs
     image: coursera-jupyterlab-labs:local
     container_name: ${LABS_CONTAINER_NAME:-coursera-jupyterlab}

@@ -13,7 +13,7 @@ Building a Self-Hosted Offline Learning Platform with Docker
 
 ## Cover image
 
-Use `docs/screenshots/library.png` (real capture from the running app; review course-content
+Use `docs/screenshots/web/library.png` (real capture from the running app; review course-content
 excerpts first).
 
 ## Body

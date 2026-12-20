@@ -8,16 +8,17 @@ __pycache__/
 /venv/
 
 # Offline learning platform
-/offline_platform/backend/data/
-/offline_platform/frontend/node_modules/
-/offline_platform/frontend/dist/
-/offline_platform/frontend/.vite/
-/offline_platform/frontend/test-results/
-/offline_platform/frontend/playwright-report/
-/offline_platform/frontend/blob-report/
-/offline_platform/**/__pycache__/
-/offline_platform/**/.pytest_cache/
-/offline_platform/**/*.log
+/src/backend/data/
+/src/frontend/node_modules/
+/src/frontend/dist/
+/src/frontend/.vite/
+/src/frontend/test-results/
+/src/frontend/playwright-report/
+/src/frontend/blob-report/
+/src/**/__pycache__/
+/src/**/.pytest_cache/
+/src/**/*.log
+/src/*.egg-info/
 
 # Root Docker quick-start data and local environment files.
 # Only the empty .gitkeep placeholders are tracked so a fresh clone already

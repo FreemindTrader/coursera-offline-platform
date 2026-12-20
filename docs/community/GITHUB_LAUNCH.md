@@ -63,7 +63,7 @@ For the project owner. Nothing on this page is posted automatically.
 
 ## Media assets
 
-- Screenshots: `docs/screenshots/library.png` (hero), `course-overview.png`,
+- Screenshots: `docs/screenshots/web/library.png` (hero), `course-overview.png`,
   `lesson-video.png`, `lesson-reading.png`, `ibm-ai-workflow-quiz.png`, `current-learning.png`,
   `downloads.png`, `settings.png`, plus Android captures.
 - The r/selfhosted and Product Hunt drafts refer to these images; the owner should re-capture

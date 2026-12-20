@@ -5,7 +5,7 @@ Branch: `feature/jellyfin-nfo-and-ibm-certificate` · base commit: `0457d23` · 
 
 ## Download flow
 
-1. **`dl_coursera_run.py`**
+1. **`src/dl_coursera_run.py`**
    - Reading-audio flags: `--download-reading-audio`, `--generate-audio-subtitles`,
      `--generate-audio-mp4`, plus alignment device/language/model options.
    - Subtitle/MP4 flags imply audio download.
@@ -16,10 +16,10 @@ Branch: `feature/jellyfin-nfo-and-ibm-certificate` · base commit: `0457d23` · 
    - Media export flags run after downloads, or bypass crawl/login entirely with
      `--media-export-only`.
    - `--verify-download`, `--verify-only` and `--completeness-report` run
-     `dl_coursera/completeness.py`; the audit exits non-zero when supported content is
+     `src/dl_coursera/completeness.py`; the audit exits non-zero when supported content is
      missing.
 
-2. **`dl_coursera/Crawler.py` + `dl_coursera/define.py`**
+2. **`src/dl_coursera/Crawler.py` + `src/dl_coursera/define.py`**
    - The active course session's `branchId` is resolved via
      `/api/onDemandSessions.v1/?q=byCourse`.
    - Reading supplements use GraphQL `fetchReadingAudio`; the presigned URL is stored on
@@ -27,13 +27,13 @@ Branch: `feature/jellyfin-nfo-and-ibm-certificate` · base commit: `0457d23` · 
    - CML text is retained for alignment.
    - Absent narration permission is a warning, not a crawl failure.
 
-3. **`dl_coursera/DLTaskGatherer.py` + `markup.py` + `template/supplement.html`**
+3. **`src/dl_coursera/DLTaskGatherer.py` + `markup.py` + `template/supplement.html`**
    - The original narration file is downloaded beside the reading HTML.
    - Downloader layout: `<course>/<NN@module>/<NN@lesson>/<NN@item>/<NN@.ext>`.
    - The HTML receives a relative `<audio>` element; without audio the page is unchanged.
    - A manifest entry links audio, HTML, basename, reading text, and lesson name.
 
-4. **`dl_coursera/reading_audio.py`**
+4. **`src/dl_coursera/reading_audio.py`**
    - Lazy optional post-processing. WhisperX aligns the supplied CML text; no ASR stage
      replaces it.
    - Every transcript word is kept. Per-word confidence never deletes text; a whole
@@ -48,10 +48,10 @@ Branch: `feature/jellyfin-nfo-and-ibm-certificate` · base commit: `0457d23` · 
 
 ## Media-library export
 
-`dl_coursera/media_export/` reads a finished archive and writes a separate library:
+`src/dl_coursera/media_export/` reads a finished archive and writes a separate library:
 
 ```text
-dl_coursera/media_export/
+src/dl_coursera/media_export/
   metadata.py    crawl.json -> course/module/lesson/item titles, order, descriptions, IDs
   naming.py      Windows/SMB-safe names, byte-aware truncation, stable collisions
   subtitles.py   same-stem SRT/ASS/VTT association and language codes
@@ -65,7 +65,7 @@ dl_coursera/media_export/
   cli.py         --media-* and --jellyfin-* arguments, export-only discovery
 ```
 
-`dl_coursera/certificate.py` sits beside `Crawler.py`: it fetches the public Professional
+`src/dl_coursera/certificate.py` sits beside `Crawler.py`: it fetches the public Professional
 Certificate spec (ordered `courseIds`, descriptions, `partner`, `logo`, `promoPhoto`) and
 caches only that metadata in `<certificate>/.cache/certificate.json`.
 
@@ -90,7 +90,7 @@ caches only that metadata in `<certificate>/.cache/certificate.json`.
 ## Download completeness audit
 
 ```text
-dl_coursera/completeness.py
+src/dl_coursera/completeness.py
   InventoryItem        one outline item: module/lesson context, type, title, slug, locked
   fetch_inventory()    live onDemandCourseMaterials.v2 outline; includes unsupported types
   cached_inventory()   offline outline from crawl.json plus course['skippedItems']

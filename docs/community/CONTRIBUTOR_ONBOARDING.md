@@ -12,10 +12,10 @@ cd coursera-offline-platform
 
 # Downloader package + backend dependencies
 python -m pip install -e ".[dev]"
-python -m pip install -r offline_platform/backend/requirements.txt
+python -m pip install -r src/backend/requirements.txt
 
 # Frontend dependencies
-cd offline_platform/frontend
+cd src/frontend
 npm ci
 ```
 
@@ -23,10 +23,10 @@ Start the API and the Vite dev server in two terminals:
 
 ```bash
 # terminal 1 (repository root)
-python -m uvicorn app.main:app --app-dir offline_platform/backend --reload --port 8000
+python -m uvicorn app.main:app --app-dir src/backend --reload --port 8000
 
 # terminal 2
-cd offline_platform/frontend && npm run dev
+cd src/frontend && npm run dev
 ```
 
 Open `http://localhost:5173`. With an empty data directory the library is empty; that is
@@ -44,10 +44,10 @@ curl http://localhost:8484/api/health
 
 | Suite | Command | Where |
 |---|---|---|
-| Downloader CLI | `python -m unittest discover -s test -t .` | repository root |
-| Backend API/services | `python -m unittest discover -s tests -t .` | `offline_platform/backend` |
-| Frontend unit tests | `npm test` | `offline_platform/frontend` |
-| Frontend production build | `npm run build` | `offline_platform/frontend` |
+| Downloader CLI | `python -m unittest discover -s tests/cli -t . -v` | repository root |
+| Backend API/services | `python -m unittest discover -s tests/backend -t . -v` | repository root |
+| Frontend unit tests | `npm test` | `src/frontend` |
+| Frontend production build | `npm run build` | `src/frontend` |
 
 Run at least the suites that cover the area you change. Report skipped or failing checks
 honestly in your pull request. The Playwright e2e specs are optional and need a local
@@ -56,13 +56,21 @@ Microsoft Edge installation.
 ## 3. Understand the layout
 
 ```text
-dl_coursera/                 downloader engine (crawler, tasks, media export, LTI sync)
-dl_coursera_run.py           downloader CLI entry point
-offline_platform/backend/    FastAPI app: models, importer, media, downloads, labs, progress
-offline_platform/frontend/   React + TypeScript + Vite UI
-offline_platform/docker/     Dockerfiles and the fixed-mount NAS Compose file
-docs/                        screenshots, community docs, engineering records
-android/, ios/               optional companion apps
+src/
+  dl_coursera/                   downloader engine (crawler, tasks, media export, LTI sync)
+  dl_coursera_run.py             downloader CLI entry point
+  backend/                       FastAPI app: models, importer, media, downloads, labs, progress
+  frontend/                      React + TypeScript + Vite UI
+  android/, ios/                 optional companion apps
+tests/
+  cli/                           downloader CLI unit tests
+  backend/                       backend unit and API tests
+scripts/
+  build/                         Nuitka CLI packaging script
+  deployment/                    Windows local launcher
+docker/                          Dockerfiles and the fixed-mount NAS Compose files
+docs/                            documentation index, guides, community, engineering, investigations
+examples/                        downloader usage examples
 ```
 
 Key backend entry points:
@@ -79,8 +87,8 @@ Key frontend entry points:
 - `src/pages/` — Library, My Courses, Course, Learn, Downloads, Settings, Current Learning.
 - `src/i18n.tsx` — translation catalog and locale switcher.
 
-More detail: [DEVELOPMENT.md](../../DEVELOPMENT.md),
-[offline_platform/docs/architecture.md](../../offline_platform/docs/architecture.md) and
+More detail: [DEVELOPMENT.md](../development/DEVELOPMENT.md),
+[docs/architecture/platform-architecture.md](../architecture/platform-architecture.md) and
 [docs/engineering/ARCHITECTURE.md](../engineering/ARCHITECTURE.md).
 
 ## 4. Pick a first task

@@ -12,9 +12,9 @@
 
 ```text
 # example
-python -m unittest discover -s test -t .      -> Ran 112 tests, OK (skipped=2)
-cd offline_platform/backend && python -m unittest discover -s tests -t . -> Ran 164 tests, OK
-cd offline_platform/frontend && npm test && npm run build
+python -m unittest discover -s tests/cli -t . -v      -> Ran 112 tests, OK (skipped=2)
+python -m unittest discover -s tests/backend -t . -v  -> Ran 164 tests, OK
+cd src/frontend && npm test && npm run build
 ```
 
 ## Checklist

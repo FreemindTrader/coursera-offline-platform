@@ -2,7 +2,7 @@
 
 ## What exists today
 
-- Dependency-free i18n layer: `offline_platform/frontend/src/i18n.tsx`.
+- Dependency-free i18n layer: `src/frontend/src/i18n.tsx`.
   - English is the default and the source of truth for keys; untranslated keys fall back to
     English.
   - Locale detection: saved preference (`localStorage` key `oc-locale`) → browser language
@@ -13,7 +13,7 @@
     updates `document.documentElement.lang` and persists for the browser.
 - Translated locales for the navigation/account shell (25 keys): English, Simplified Chinese
   (`zh-CN`), Traditional Chinese (`zh-TW`), Spanish (`es`), Portuguese (`pt`), French (`fr`).
-- Unit tests: `offline_platform/frontend/src/i18n.test.tsx` (normalization, detection,
+- Unit tests: `src/frontend/src/i18n.test.tsx` (normalization, detection,
   fallback, placeholder interpolation, provider switching and persistence).
 
 ## What is not translated yet

@@ -18,14 +18,14 @@ boundaries — not just stars.
 
 **What is in the repo**
 
-- `dl_coursera/` — downloader engine (Python) for archives, quizzes, readings, reading audio,
+- `src/dl_coursera/` — downloader engine (Python) for archives, quizzes, readings, reading audio,
   LTI notebooks and Jellyfin-style media export.
-- `offline_platform/backend/` — FastAPI API, SQLAlchemy/SQLite models, importer, download
+- `src/backend/` — FastAPI API, SQLAlchemy/SQLite models, importer, download
   jobs, quizzes, labs and learning progress.
-- `offline_platform/frontend/` — React + TypeScript + Vite UI with unit tests.
-- `offline_platform/docker/` — single-container Dockerfile, fixed-mount NAS Compose file,
+- `src/frontend/` — React + TypeScript + Vite UI with unit tests.
+- `docker/` — single-container Dockerfile, fixed-mount NAS Compose file,
   labs Dockerfile.
-- `android/`, `ios/` — companion app sources (Kotlin/Compose, SwiftUI).
+- `src/android/`, `src/ios/` — companion app sources (Kotlin/Compose, SwiftUI).
 - `docs/` — real screenshots, community documents, engineering records and test evidence.
 
 **Install**

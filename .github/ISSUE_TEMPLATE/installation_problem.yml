@@ -12,7 +12,7 @@ body:
       label: Installation method
       options:
         - Docker Compose quick install (repository root)
-        - Docker Compose NAS layout (offline_platform/docker)
+        - Docker Compose NAS layout (docker/)
         - Manual install (Python + Node)
         - Windows launcher
         - Android app build

@@ -12,7 +12,7 @@ documentation/README follow-up); see `TASK-STATE.md` for Git state.
 
 ## Components
 
-- `offline_platform/backend/app/services/labs.py` — extracts `.ipynb` plus
+- `src/backend/app/services/labs.py` — extracts `.ipynb` plus
   supporting files from ZIP attachments into `OFFLINE_PLATFORM_DATA/labs/<hash>/`.
   Preserves relative paths, rejects path traversal and macOS `._`/`__MACOSX`
   stubs, caps uncompressed size at 100 MB, is idempotent (user edits survive
@@ -20,11 +20,11 @@ documentation/README follow-up); see `TASK-STATE.md` for Git state.
   referenced data files. When `OFFLINE_PLATFORM_LABS_OWNER` (numeric `UID:GID`)
   is set and the process has permission, the extracted directory is chowned so
   the non-root JupyterLab user can edit it after future rescans.
-- `offline_platform/backend/app/services/importer.py` — adds a `notebook`
+- `src/backend/app/services/importer.py` — adds a `notebook`
   resource for each extracted notebook; a lesson with no other primary media
   becomes `lesson_type='notebook'`. Notebooks are excluded from the archive
   manifest because they are derived data in the app data directory.
-- `offline_platform/backend/app/api/routes_labs.py` — `GET /api/labs/lesson/{id}`
+- `src/backend/app/api/routes_labs.py` — `GET /api/labs/lesson/{id}`
   returns notebooks, assets, missing files and environment state. The
   environment is `ready` when the shared token file exists and JupyterLab
   answers an authenticated `/api/status`, `jupyter-unavailable` when not
@@ -34,10 +34,10 @@ documentation/README follow-up); see `TASK-STATE.md` for Git state.
   (`OFFLINE_PLATFORM_LABS_URL/lab/tree/<relative>?token=<token>`), or HTTP 503
   with a clear message when JupyterLab is not ready. The backend does not invoke
   Docker and needs no Docker socket.
-- `offline_platform/docker/docker-compose.labs.yml` — always-on JupyterLab
+- `docker/docker-compose.labs.yml` — always-on JupyterLab
   service `coursera-jupyterlab` in Compose project `coursera-labs` (separate from
   the platform stack so `--remove-orphans` cannot touch it). It builds
-  `offline_platform/docker/Dockerfile.labs` as image
+  `docker/Dockerfile.labs` as image
   `coursera-jupyterlab-labs:local`, mounts the whole persistent labs root
   read-write, and publishes `${LABS_BIND_HOST:-127.0.0.1}:8888:8888`. Inside the
   container JupyterLab listens on `0.0.0.0:8888` with token authentication and
@@ -47,19 +47,19 @@ documentation/README follow-up); see `TASK-STATE.md` for Git state.
   because Docker does not publish ports on an internal network), drops all
   capabilities, sets `no-new-privileges`, mounts `/tmp` as tmpfs, and checks
   health with an authenticated `/api/status` request.
-- `offline_platform/docker/Dockerfile.labs` — `jupyter/base-notebook:python-3.11`
+- `docker/Dockerfile.labs` — `jupyter/base-notebook:python-3.11`
   with build-time `pip install aif360==0.6.1` (which brings numpy, pandas,
   scikit-learn, scipy, matplotlib). It also downloads the AIF360 German Credit
   raw files (`german.data`, `german.doc`) at build time into
   `aif360/data/raw/german/`, because AIF360 does not bundle datasets. Runtime
   execution requires no downloads.
-- `offline_platform/docker/docker-compose.yml` (platform) — passes
+- `docker/docker-compose.yml` (platform) — passes
   `OFFLINE_PLATFORM_LABS_URL`, `OFFLINE_PLATFORM_LABS_TOKEN_FILE=/data/app/labs-token`
   and `OFFLINE_PLATFORM_LABS_OWNER=1000:100` to the platform backend.
-- `offline_platform/frontend/src/components/LaunchLab.tsx` — "Launch Lab" button
+- `src/frontend/src/components/LaunchLab.tsx` — "Launch Lab" button
   shown on lessons with a notebook resource; handles missing data files and
   environment errors with readable messages.
-- `offline_platform/frontend/src/api.ts` — `fetchLab` / `startLab`.
+- `src/frontend/src/api.ts` — `fetchLab` / `startLab`.
 
 ## Actual NAS deployment
 
@@ -78,8 +78,8 @@ documentation/README follow-up); see `TASK-STATE.md` for Git state.
 
 | Container | Image | Compose project | Port binding | Status |
 |---|---|---|---|---|
-| `coursera-offline-platform` | `coursera-offline-platform:latest` | `docker` (`offline_platform/docker/docker-compose.yml`) | `0.0.0.0:8484->8000/tcp` | running, healthy |
-| `coursera-jupyterlab` | `coursera-jupyterlab-labs:local` | `coursera-labs` (`offline_platform/docker/docker-compose.labs.yml`) | `10.86.12.88:8888->8888/tcp` | running, healthy |
+| `coursera-offline-platform` | `coursera-offline-platform:latest` | `docker` (`docker/docker-compose.yml`) | `0.0.0.0:8484->8000/tcp` | running, healthy |
+| `coursera-jupyterlab` | `coursera-jupyterlab-labs:local` | `coursera-labs` (`docker/docker-compose.labs.yml`) | `10.86.12.88:8888->8888/tcp` | running, healthy |
 
 Networks: the platform uses the existing `docker_default` bridge; JupyterLab uses
 `coursera-labs_labs-internal`. No named Docker volumes are used for labs: all
@@ -134,15 +134,15 @@ Run from the NAS source checkout with the repository working tree present.
 cd /volume1/docker/00-Docker/coursera-offline/src
 
 # Build/start the platform (includes backend + built frontend)
-sudo docker compose -f offline_platform/docker/docker-compose.yml up -d --build
+sudo docker compose -f docker/docker-compose.yml up -d --build
 
 # Build/start JupyterLab
 sudo docker compose --env-file /volume1/docker/00-Docker/coursera-offline/labs.env \
-  -f offline_platform/docker/docker-compose.labs.yml up -d --build
+  -f docker/docker-compose.labs.yml up -d --build
 
 # Restart only JupyterLab (persistent labs untouched)
 sudo docker compose --env-file /volume1/docker/00-Docker/coursera-offline/labs.env \
-  -f offline_platform/docker/docker-compose.labs.yml restart
+  -f docker/docker-compose.labs.yml restart
 
 # Health and status
 sudo docker ps --filter name=coursera --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"
@@ -171,7 +171,7 @@ JupyterLab and restart the platform. Do not print the value.
 
 - Code/config rollback: revert the later changes (or redeploy commit `84c16c7`
   config) and rebuild the platform stack; JupyterLab can be stopped with
-  `sudo docker compose --env-file ... -f offline_platform/docker/docker-compose.labs.yml down`
+  `sudo docker compose --env-file ... -f docker/docker-compose.labs.yml down`
   (this removes the container/network, not the persistent `appdata/labs` files).
 - Never use `docker compose down -v`, do not prune volumes, and do not delete
   `appdata/labs` or the course archive.

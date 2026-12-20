@@ -33,7 +33,7 @@ Then open `http://localhost:8484`.
 
 **Does it run on a Synology NAS?**
 Yes — the reference deployment is a Synology NAS with Docker Compose. A fixed-mount Compose
-file and layout notes are in `offline_platform/docker/README.md`. Unraid and TrueNAS SCALE
+file and layout notes are in `docs/deployment/nas-deployment.md`. Unraid and TrueNAS SCALE
 have not been tested; reports are welcome.
 
 **Where is my data stored?**
@@ -75,7 +75,7 @@ after notebooks were added. Runtime `pip install` or dataset downloads inside no
 fail offline unless pre-provisioned.
 
 **Can I use it on my phone?**
-The Android and iOS companion app sources are in `android/` and `ios/`; build the APK/IPA
+The Android and iOS companion app sources are in `src/android/` and `src/ios/`; build the APK/IPA
 yourself. They sync selected lessons for offline playback and reconcile progress with the
 server.
 

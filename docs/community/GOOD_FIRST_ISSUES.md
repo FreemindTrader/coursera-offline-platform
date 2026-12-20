@@ -7,26 +7,26 @@ Each item lists the verification expected so a pull request can be reviewed quic
 
 ## 1. Add a Linux/macOS launch script
 
-- **Scope:** add `offline_platform/start-offline-coursera.sh` mirroring the Windows launcher's
+- **Scope:** add `scripts/deployment/start-offline-coursera.sh` mirroring the Windows launcher's
   behavior: check Python dependencies, build the frontend if `dist/index.html` is missing or
   `--rebuild` is passed, start uvicorn on a configurable port (`--port`, default 8000).
-- **Files:** new shell script, short section in `offline_platform/docs/setup.md`, README manual
+- **Files:** new shell script, short section in `docs/deployment/setup.md`, README manual
   installation note.
 - **Acceptance:** `bash -n` clean; script runs with `--help` or documented flags; manual smoke
   run documented in the PR.
 
 ## 2. Document environment variables in the platform docs
 
-- **Scope:** make `offline_platform/docs/setup.md` match the Configuration table in the root
+- **Scope:** make `docs/deployment/setup.md` match the Configuration table in the root
   README (Docker vs manual defaults), including `OFFLINE_PLATFORM_DEVICE_AUTH*` and the labs
   variables.
-- **Files:** `offline_platform/docs/setup.md`.
+- **Files:** `docs/deployment/setup.md`.
 - **Acceptance:** every variable in `.env.example`, `docker-compose.yml` and `config.py` is
   listed with default and purpose; no secret values.
 
 ## 3. Translate remaining Settings page strings
 
-- **Scope:** move Settings page labels/buttons in `offline_platform/frontend/src/pages/SettingsPage.tsx`
+- **Scope:** move Settings page labels/buttons in `src/frontend/src/pages/SettingsPage.tsx`
   into `src/i18n.tsx` keys and provide translations for the six supported locales.
 - **Acceptance:** English rendering unchanged; `npm test` passes; a test asserts a non-English
   label switch; `docs/community/TRANSLATIONS.md` status updated.
@@ -49,7 +49,7 @@ Each item lists the verification expected so a pull request can be reviewed quic
 
 - **Scope:** add an FAQ entry explaining why a quiz can show "Not downloaded" (locked by
   account/Coursera) and how to verify enrollment and `skippedItems`.
-- **Files:** `docs/community/FAQ.md`, `offline_platform/docs/known-issues.md`.
+- **Files:** `docs/community/FAQ.md`, `docs/development/platform-known-issues.md`.
 - **Acceptance:** factual wording consistent with `KNOWN-ISSUES.md`; no claims of content
   fabrication.
 
@@ -57,7 +57,7 @@ Each item lists the verification expected so a pull request can be reviewed quic
 
 - **Scope:** add a short table of the main tables (`courses`, `modules`, `lessons`,
   `resources`, `quizzes`, `lesson_progress`, `course_state`, `download_jobs`) to
-  `offline_platform/docs/architecture.md` based on `app/models.py`.
+  `docs/architecture/platform-architecture.md` based on `app/models.py`.
 - **Acceptance:** matches `models.py`; diagram or table readable on GitHub.
 
 ## 8. Add a Docker health smoke check script
@@ -69,14 +69,14 @@ Each item lists the verification expected so a pull request can be reviewed quic
 
 ## 9. Add a test for invalid download URLs
 
-- **Scope:** in `offline_platform/backend/tests/test_downloads.py`, add cases for non-Coursera
+- **Scope:** in `tests/backend/test_downloads.py`, add cases for non-Coursera
   hosts, relative URLs and invalid slugs in `parse_target` (error messages, 400 responses).
 - **Acceptance:** tests fail without the validation and pass with it; no production code
   change expected unless a gap is found.
 
 ## 10. Proofread the Spanish shell translations
 
-- **Scope:** review the 25 shell strings in `offline_platform/frontend/src/i18n.tsx` for
+- **Scope:** review the 25 shell strings in `src/frontend/src/i18n.tsx` for
   natural Spanish (and optionally Portuguese/French) and adjust only wording.
 - **Acceptance:** `npm test` passes; a short note in the PR lists the strings reviewed and any
   terminology choices.

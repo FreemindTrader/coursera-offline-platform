@@ -1,0 +1,69 @@
+# Local JupyterLab service for downloaded Coursera notebooks.
+#
+# Always-on JupyterLab service. The platform backend reads the same token from
+# its persistent labs-token file and returns a tokenized URL for the requested
+# notebook; it never needs Docker access. The extracted labs root is mounted
+# read-write so every lesson notebook and dataset is editable and persistent.
+# Docker publishes port 8888 on loopback by default; set LABS_BIND_HOST to a
+# private LAN address only when a same-network browser (e.g. Android) needs
+# access. Token auth still applies, and the platform's
+# OFFLINE_PLATFORM_LABS_URL must match that address. JupyterLab listens on
+# 0.0.0.0 inside the container so the Docker port mapping works.
+#
+# A distinct Compose project name keeps this stack separate from the
+# coursera-offline-platform stack.
+#
+#   docker compose -f docker/docker-compose.labs.yml up -d
+name: coursera-labs
+services:
+  coursera-jupyterlab:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.labs
+    image: coursera-jupyterlab-labs:local
+    container_name: coursera-jupyterlab
+    restart: unless-stopped
+    command: >-
+      start-notebook.sh
+      --IdentityProvider.token=${LABS_TOKEN:?set LABS_TOKEN}
+      --ServerApp.root_dir=/home/jovyan/work
+      --ServerApp.ip=0.0.0.0
+      --ServerApp.port=8888
+      --ServerApp.open_browser=False
+      --ServerApp.allow_remote_access=True
+      --ServerApp.disable_check_xsrf=False
+    environment:
+      JUPYTER_TOKEN: ${LABS_TOKEN:?set LABS_TOKEN}
+      # Optional read-only overlay for pre-provisioned packages/local wheels;
+      # no automatic network install is performed.
+      LABS_REQUIREMENTS: /opt/lab-requirements/requirements.txt
+      PIP_NO_INPUT: "1"
+    volumes:
+      # All extracted labs are writable; each lesson is a subdirectory here.
+      - ${LABS_NOTEBOOK_DIR:?set LABS_NOTEBOOK_DIR}:/home/jovyan/work:rw
+      # Optional per-course Python packages, mounted read-only by the operator.
+      - ${LABS_REQUIREMENTS_DIR:-./lab-requirements}:/opt/lab-requirements:ro
+    ports:
+      # Default stays on loopback. Override LABS_BIND_HOST with a private LAN
+      # address when a same-network browser needs access; never bind publicly.
+      - "${LABS_BIND_HOST:-127.0.0.1}:8888:8888"
+    networks:
+      - labs-internal
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: false
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,urllib.request; req=urllib.request.Request('http://127.0.0.1:8888/api/status', headers={'Authorization':'token '+os.environ['JUPYTER_TOKEN']}); sys.exit(0 if urllib.request.urlopen(req, timeout=5).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  # Isolated bridge, not `internal`: Docker does not publish host ports on an
+  # internal network. Exposure is still limited by LABS_BIND_HOST and the token.
+  labs-internal:

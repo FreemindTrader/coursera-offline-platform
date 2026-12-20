@@ -31,7 +31,7 @@ React SPA (served by FastAPI)  ◄──────── LAN / paired mobile a
 Optional JupyterLab container ◄── shared token file ── platform backend
 ```
 
-- Single container image (`offline_platform/docker/Dockerfile`): frontend build → Python
+- Single container image (`docker/Dockerfile`): frontend build → Python
   runtime with backend + downloader.
 - Root `docker-compose.yml` for a quick install (data under `./data`); a fixed-mount Compose
   file for NAS/server layouts.

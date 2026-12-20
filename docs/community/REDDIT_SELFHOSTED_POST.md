@@ -56,7 +56,7 @@ file.
 
 My reference deployment runs on a Synology NAS with Docker Compose (Docker 24.0.2, Compose
 v2.20.1). There is a separate fixed-mount Compose file and layout notes in
-`offline_platform/docker/` for a server where the course library lives on a fixed path
+`docker/` for a server where the course library lives on a fixed path
 outside the repo. Windows/macOS Docker Desktop should work with the root Compose file but I
 have not verified it in this repository's test environment; Unraid and TrueNAS SCALE are
 untested, and reports are welcome.
@@ -83,11 +83,11 @@ The repo ships no course content, cookies or answer keys.
 
 **Screenshots**
 
-- Library dashboard: `docs/screenshots/library.png`
-- Course overview: `docs/screenshots/course-overview.png`
-- Video with subtitles: `docs/screenshots/lesson-video.png`
-- Reading lesson: `docs/screenshots/lesson-reading.png`
-- Self-review quiz: `docs/screenshots/ibm-ai-workflow-quiz.png`
+- Library dashboard: `docs/screenshots/web/library.png`
+- Course overview: `docs/screenshots/web/course-overview.png`
+- Video with subtitles: `docs/screenshots/web/lesson-video.png`
+- Reading lesson: `docs/screenshots/web/lesson-reading.png`
+- Self-review quiz: `docs/screenshots/web/ibm-ai-workflow-quiz.png`
 
 **Links**
 

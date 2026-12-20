@@ -65,13 +65,14 @@ Changelog = "https://github.com/FLZ101/dl_coursera/blob/master/CHANGELOG.md"
 dl_coursera = "dl_coursera_run:main"
 
 [tool.setuptools]
+package-dir = { "" = "src" }
 py-modules = ["dl_coursera_run"]
 
 [tool.setuptools.dynamic]
 version = { attr = "dl_coursera.__version__" }
 
 [tool.setuptools.packages.find]
-where = ["."]
+where = ["src"]
 include = ["dl_coursera*"]
 
 [tool.setuptools.package-data]

@@ -6,15 +6,15 @@ minor or patch version; breaking CLI/API/archive changes bump the major version.
 
 ## 1. Preparation (maintainer)
 
-1. Ensure `main` is green: Platform CI, Security scan and iOS Build (if `ios/` changed).
+1. Ensure `main` is green: Platform CI, Security scan and iOS Build (if `src/ios/` changed).
 2. Run the local suites and record actual results:
-   - `python -m unittest discover -s test -t .`
-   - `cd offline_platform/backend && python -m unittest discover -s tests -t .`
-   - `cd offline_platform/frontend && npm test && npm run build`
+   - `python -m unittest discover -s tests/cli -t . -v`
+   - `python -m unittest discover -s tests/backend -t . -v`
+   - `cd src/frontend && npm test && npm run build`
 3. Write release notes under `docs/releases/vX.Y.Z.md` and add a `CHANGELOG.md` entry that
    separates shipped features from fixes and states upgrade steps and known limitations.
-4. Bump the version: `dl_coursera/__init__.py` (`__version__`) and
-   `offline_platform/backend/app/config.py` (`APP_VERSION`).
+4. Bump the version: `src/dl_coursera/__init__.py` (`__version__`) and
+   `src/backend/app/config.py` (`APP_VERSION`).
 5. Update `docs/engineering/TASK-STATE.md` with the verification evidence.
 
 ## 2. Approval gates

@@ -31,12 +31,12 @@ that had already been marked downloaded.
 
 ## Design and components
 
-- `dl_coursera_run.py --sync-missing` — implies `--quiz`, forces a fresh crawl
+- `src/dl_coursera_run.py --sync-missing` — implies `--quiz`, forces a fresh crawl
   on every run, filters URL tasks with `_missing_dl_tasks()` (absent or empty
   target only), and writes `.cache/resource-sync.json` with the counts. Queries
   generated HTML resources (quizzes/readings) are counted separately from
   URL-backed tasks.
-- `dl_coursera/lti_notebooks.py` — after ordinary downloads, `--sync-missing`
+- `src/dl_coursera/lti_notebooks.py` — after ordinary downloads, `--sync-missing`
   resolves the authenticated user id and queries
   `onDemandLtiDescriptions.v1/{uid}~{course_id}~{item_id}` for `ungradedLti`
   items. Only `.ipynb` URLs returned by that authorized endpoint are fetched;
@@ -50,16 +50,16 @@ that had already been marked downloaded.
   Previous `crawl.pkl`/`crawl.json` are renamed to `.prev` rather than deleted
   and are restored automatically if the crawl raises (for example expired
   cookies). This prevents loss of the only local inventory.
-- `dl_coursera/DLTaskGatherer.py` — records `file_task_count` and
+- `src/dl_coursera/DLTaskGatherer.py` — records `file_task_count` and
   `created_file_count` so sync reports include generated HTML files.
-- `offline_platform/backend/app/schemas.py` — `DownloadOptions.sync_missing`.
-- `offline_platform/backend/app/services/downloads.py` — a sync job adds both
+- `src/backend/app/schemas.py` — `DownloadOptions.sync_missing`.
+- `src/backend/app/services/downloads.py` — a sync job adds both
   `--quiz` and `--sync-missing` to the existing CLI command.
-- `offline_platform/backend/app/api/routes_downloads.py` —
+- `src/backend/app/api/routes_downloads.py` —
   `POST /api/downloads/sync-missing` reuses the `DownloadJob` lifecycle
   (queue/progress/logs/import/resume), the device-auth guard and the existing
   API compatibility for Android and iOS. No schema migration was required.
-- `offline_platform/frontend/src/api.ts` and `pages/CoursePage.tsx` —
+- `src/frontend/src/api.ts` and `pages/CoursePage.tsx` —
   "Sync missing resources" action on a downloaded course, invalidating the
   downloads query so the existing Active Downloads polling shows progress.
 
@@ -80,10 +80,10 @@ that had already been marked downloaded.
 
 ## Local verification (2026-12-19)
 
-- `python -m unittest discover -s test -t .` → `Ran 109 tests`, `OK (skipped=2)`
+- `python -m unittest discover -s tests/cli -t .` → `Ran 109 tests`, `OK (skipped=2)`
   after the LTI test was added.
-- Backend `.venv-whisperx/Scripts/python.exe -m unittest discover -s tests -t .`
-  (from `offline_platform/backend`, with `requirements.txt` installed into the
+- Backend `.venv-whisperx/Scripts/python.exe -m unittest discover -s tests/backend -t .`
+  (from the repository root, with `src/backend/requirements.txt` installed into the
   workspace venv) → `Ran 160 tests`, `OK`.
 - Frontend `npm test` → 10 files / 60 tests passed; `npm run build` → exit 0.
 - CLI `--sync-missing` on `C:/Coursera/Archive/ibm-rag-and-agentic-ai`: first
@@ -101,7 +101,7 @@ that had already been marked downloaded.
 
 - Source synced to `/volume1/docker/00-Docker/coursera-offline/src` with
   SHA-256 parity on every changed file.
-- Rebuild: `docker compose -f offline_platform/docker/docker-compose.yml up -d
+- Rebuild: `docker compose -f docker/docker-compose.yml up -d
   --build` → exit 0. Image changed from `sha256:77170a5eb787…` to
   `sha256:555bf558d93d573ed053a5f11965c28dc8944a25cd34ee341eab47901d450985`.
 - Pre-deployment database backup:
@@ -184,27 +184,27 @@ data assets, imports the library and records `.cache/resource-sync.json`.
 
 Code changes shipped for this repair:
 
-- `offline_platform/backend/app/services/importer.py` — `_fallback_lesson_type()`;
+- `src/backend/app/services/importer.py` — `_fallback_lesson_type()`;
   a declared `quiz` lesson is only kept as `quiz` when a reading
   `.html`/`.htm` resource exists. On re-import of a `quiz` lesson with
   resources but no parsed `Quiz`, the lesson type falls back to the real media
   kind. Lessons with no files stay `quiz`/unavailable.
-- `offline_platform/backend/app/services/labs.py` — `_referenced_files()` only
+- `src/backend/app/services/labs.py` — `_referenced_files()` only
   counts filenames near file-access calls, maps `http(s)` URLs to basenames,
   and excludes files the notebook writes itself (write/append/exclusive
   `open(...)`, even when read back). Real missing inputs are still reported.
-- `offline_platform/frontend/src/components/LessonView.tsx` — notebook-only
+- `src/frontend/src/components/LessonView.tsx` — notebook-only
   lessons no longer render `<UnavailableMedia>`; Launch Lab is the content.
-- `dl_coursera/lti_notebooks.py` — `_data_assets()` downloads public
+- `src/dl_coursera/lti_notebooks.py` — `_data_assets()` downloads public
   `.csv/.tsv/.json/.txt` data URLs referenced in notebook cells into the
   notebook ZIP by basename (max 20 MB each, atomic `.part` write); existing
   notebook bytes are reused and only missing assets are fetched. The report
   includes `assets_downloaded`, `asset_failures` and per-item `assets`.
-- `dl_coursera_run.py` — `_report_download_failures()` accepts dict/tuple/
+- `src/dl_coursera_run.py` — `_report_download_failures()` accepts dict/tuple/
   object/string failure entries and non-string tracebacks;
   `_announce_newer_version()` wraps the PyPI version check in a non-fatal
   try/except (`get_latest_app_version()` has a 10 s timeout).
-- `offline_platform/backend/app/services/downloads.py` — fixed
+- `src/backend/app/services/downloads.py` — fixed
   `_cancelled.get(job_id)` on a `set` (changed to `job_id in _cancelled`),
   which had killed the job-status thread and left exit-code-1 jobs stuck
   `running`; `_update()` retries transient SQLite `OperationalError` up to 5
@@ -258,11 +258,11 @@ and `/data/app/backups/platform-20261220-101126.db`, both `integrity ok`.
   `ungradedLab` 196, `ungradedLti` 165, `coach` 140, `discussionPrompt` 62,
   `peer` 30, `gradedProgramming` 9, `phasedPeer` 9, `supplement` 3,
   `gradedLti` 1.
-- Automated suites (local): CLI `python -m unittest discover -s test -t .` →
-  `Ran 112 tests, OK (skipped=2)`; backend `python -m unittest discover -s tests
+- Automated suites (local): CLI `python -m unittest discover -s tests/cli -t .` →
+  `Ran 112 tests, OK (skipped=2)`; backend `python -m unittest discover -s tests/backend -t .
   -t .` (workspace `.venv-whisperx`) → `Ran 164 tests, OK`; frontend `npm test`
   → 10 files / 60 tests passed; `npm run build` exit 0.
 - Production source parity: all 13 changed runtime/backend/frontend files
-  match SHA-256 on DGNAS; only `test/test_resource_sync.py` differs (root-owned
+  match SHA-256 on DGNAS; only `tests/cli/test_resource_sync.py` differs (root-owned
   older copy on the NAS; tests are not executed there and the deployed image
   contains the current code).

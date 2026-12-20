@@ -61,13 +61,13 @@ partners. You must have the right to access and retain any material you download
 
 | Order | Image | Notes |
 |---|---|---|
-| 1 | `docs/screenshots/library.png` | Hero: My Courses dashboard |
-| 2 | `docs/screenshots/course-overview.png` | Course outline and progress |
-| 3 | `docs/screenshots/lesson-video.png` | Video playback with subtitles |
-| 4 | `docs/screenshots/lesson-reading.png` | Reading lesson |
-| 5 | `docs/screenshots/ibm-ai-workflow-quiz.png` | Self-review quiz |
-| 6 | `docs/screenshots/current-learning.png` | Current Learning dashboard |
-| 7 | `docs/screenshots/downloads.png` | Download jobs with live logs |
+| 1 | `docs/screenshots/web/library.png` | Hero: My Courses dashboard |
+| 2 | `docs/screenshots/web/course-overview.png` | Course outline and progress |
+| 3 | `docs/screenshots/web/lesson-video.png` | Video playback with subtitles |
+| 4 | `docs/screenshots/web/lesson-reading.png` | Reading lesson |
+| 5 | `docs/screenshots/web/ibm-ai-workflow-quiz.png` | Self-review quiz |
+| 6 | `docs/screenshots/web/current-learning.png` | Current Learning dashboard |
+| 7 | `docs/screenshots/web/downloads.png` | Download jobs with live logs |
 
 Use real captures only; review course-content excerpts before uploading and consider
 re-capturing with openly licensed demo content if needed.
