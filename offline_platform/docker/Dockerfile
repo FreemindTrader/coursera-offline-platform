@@ -7,7 +7,7 @@
 #   docker compose -f offline_platform/docker/docker-compose.yml up -d --build
 
 # ---- Stage 1: build the React frontend --------------------------------------
-FROM node:20-slim AS frontend-builder
+FROM node:25-slim AS frontend-builder
 WORKDIR /build/frontend
 COPY offline_platform/frontend/package.json offline_platform/frontend/package-lock.json ./
 RUN npm ci
