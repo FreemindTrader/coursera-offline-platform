@@ -202,7 +202,34 @@ export function QuizView({ lessonId }: Props) {
 
   return (
     <div className="space-y-4">
-      {quiz.grading_available ? (
+      {quiz.grading_mode === 'coursera-verified' ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+          <p className="font-semibold">Verified Coursera quiz feedback</p>
+          <p className="mt-1">
+            Official correctness, explanations and verified answer keys captured from a submitted
+            Coursera attempt are available for every question. Offline submissions are scored
+            from these verified answers; retaking here does not submit to Coursera.
+          </p>
+          {quiz.official_feedback?.latest_score != null &&
+          quiz.official_feedback?.max_score != null ? (
+            <p className="mt-1">
+              Official Coursera attempt outcome: {quiz.official_feedback.latest_score} /{' '}
+              {quiz.official_feedback.max_score}
+            </p>
+          ) : null}
+        </div>
+      ) : quiz.grading_mode === 'coursera-partial' ? (
+        <div className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-xs text-violet-900">
+          <p className="font-semibold">Partially verified quiz</p>
+          <p className="mt-1">
+            Official Coursera post-submission feedback is available for this quiz, with verified
+            correct answers for {quiz.official_feedback?.verified_questions ?? 0} of{' '}
+            {quiz.question_count} questions. Answers without verification are explicitly marked
+            unavailable; no answer is invented and no overall score is shown until every
+            question can be verified.
+          </p>
+        </div>
+      ) : quiz.grading_available ? (
         <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900">
           <p className="font-semibold">Locally graded quiz</p>
           <p className="mt-1">
@@ -217,6 +244,21 @@ export function QuizView({ lessonId }: Props) {
             Official Coursera answer keys, grading thresholds and feedback are not present in the
             downloaded quiz file. This quiz runs as ungraded practice; no score is invented.
           </p>
+          {quiz.official_feedback?.status === 'no_submission' ? (
+            <p className="mt-1">
+              No submitted Coursera attempt was found for this quiz, so official post-submission
+              feedback could not be captured.
+            </p>
+          ) : quiz.official_feedback?.status === 'graded' ? (
+            <p className="mt-1">
+              Official Coursera feedback was captured, but it did not expose a verified correct
+              answer for any question. Answer verification is unavailable.
+            </p>
+          ) : quiz.official_feedback?.status === 'unavailable' ? (
+            <p className="mt-1">
+              Official Coursera feedback was unavailable when the archive was enriched.
+            </p>
+          ) : null}
         </div>
       )}
 
@@ -245,9 +287,25 @@ export function QuizView({ lessonId }: Props) {
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-card">
           <h2 className="text-base font-semibold text-slate-900">Attempt submitted</h2>
           {current?.graded && current.score != null && current.max_score != null ? (
+            quiz.grading_mode === 'coursera-verified' ? (
+              <p className="mt-2 text-sm text-slate-700">
+                Score from verified Coursera answers:{' '}
+                <strong>
+                  {current.score} / {current.max_score}
+                </strong>
+                . Calculated offline from official Coursera feedback; this is not a new Coursera
+                submission.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-slate-700">
+                Local score: <strong>{current.score} / {current.max_score}</strong>. Scored by the
+                local deterministic grader, not official Coursera grading.
+              </p>
+            )
+          ) : quiz.grading_mode === 'coursera-partial' ? (
             <p className="mt-2 text-sm text-slate-700">
-              Local score: <strong>{current.score} / {current.max_score}</strong>. Scored by the
-              local deterministic grader, not official Coursera grading.
+              Some answers were verified by official Coursera feedback; the remaining answers are
+              unknown, so no overall score is shown.
             </p>
           ) : (
             <p className="mt-2 text-sm text-slate-700">
@@ -312,6 +370,7 @@ export function QuizView({ lessonId }: Props) {
           answer={answers[question.key]}
           review={reviewByKey.get(question.key) ?? null}
           submitted={Boolean(submitted)}
+          gradingMode={quiz.grading_mode}
           onSingle={setSingle}
           onToggleMulti={toggleMulti}
           onText={setText}
@@ -334,8 +393,12 @@ export function QuizView({ lessonId }: Props) {
                   Attempt #{attempt.id}
                   {attempt.submitted_at ? ` · ${new Date(attempt.submitted_at).toLocaleString()}` : ''}
                   {attempt.graded && attempt.score != null && attempt.max_score != null
-                    ? ` · local score ${attempt.score}/${attempt.max_score}`
-                    : ' · ungraded'}
+                    ? quiz.grading_mode === 'coursera-verified'
+                      ? ` · score ${attempt.score}/${attempt.max_score}`
+                      : ` · local score ${attempt.score}/${attempt.max_score}`
+                    : quiz.grading_mode === 'coursera-partial'
+                      ? ' · partially verified'
+                      : ' · ungraded'}
                 </span>
                 {current?.id === attempt.id ? (
                   <span className="text-xs text-slate-400">Viewing</span>
@@ -362,10 +425,126 @@ type QuestionProps = {
   answer: QuizAnswerValue | undefined;
   review: QuizReview | null;
   submitted: boolean;
+  gradingMode: string;
   onSingle: (key: string, value: string) => void;
   onToggleMulti: (key: string, optionKey: string, checked: boolean) => void;
   onText: (key: string, value: string) => void;
 };
+
+function VerifiedAnswer({
+  question,
+  review,
+}: {
+  question: QuizQuestion;
+  review: QuizReview;
+}) {
+  const verified =
+    review.answer_status === 'verified' || review.answer_source === 'coursera_attempt_review';
+  const correctKeys = review.correct_options ?? [];
+  const accepted = review.accepted_answers ?? [];
+  if (!review.graded) return null;
+  if (question.question_type === 'single_choice' || question.question_type === 'multiple_choice') {
+    if (!correctKeys.length) return null;
+    const labels = correctKeys.map((key) => {
+      const option = question.options.find((item) => item.key === key);
+      return option ? option.text_html : key;
+    });
+    return (
+      <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+        <p className="font-medium">
+          {verified ? 'Verified correct answer' : 'Correct answer (local metadata)'}
+          {labels.length > 1 ? 's' : ''}:
+        </p>
+        <div className="mt-1 space-y-1">
+          {labels.map((label, index) => (
+            <div
+              key={index}
+              className={promptClass}
+              dangerouslySetInnerHTML={{ __html: label }}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (question.question_type === 'text' && accepted.length) {
+    return (
+      <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+        <span className="font-medium">
+          {verified ? 'Verified accepted answer' : 'Accepted answer'}
+          {accepted.length > 1 ? 's' : ''}:
+        </span>{' '}
+        {accepted.join(' / ')}
+      </div>
+    );
+  }
+  return null;
+}
+
+function OptionFeedback({
+  question,
+  review,
+}: {
+  question: QuizQuestion;
+  review: QuizReview;
+}) {
+  const items = review.option_feedback ?? [];
+  if (!items.length) return null;
+  const explanation = (review.explanation_html || '').trim();
+  const groups: { html: string; optionKeys: string[] }[] = [];
+  for (const item of items) {
+    const html = (item.feedback_html || '').trim();
+    if (!html || html === explanation) continue;
+    const existing = groups.find((group) => group.html === html);
+    if (existing) {
+      existing.optionKeys.push(item.option_key);
+    } else {
+      groups.push({ html, optionKeys: [item.option_key] });
+    }
+  }
+  if (!groups.length) return null;
+  const optionCount = question.options.length;
+  return (
+    <div className="mt-2 space-y-2">
+      {groups.map((group) => {
+        const options = group.optionKeys
+          .map((key) => question.options.find((option) => option.key === key))
+          .filter((option): option is NonNullable<typeof option> => Boolean(option));
+        if (!options.length) return null;
+        const shared = optionCount > 1 && options.length === optionCount;
+        return (
+          <div
+            key={group.html}
+            className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600"
+          >
+            <p className="font-medium text-slate-700">
+              {shared
+                ? 'Official Coursera feedback:'
+                : options.length > 1
+                  ? 'Official Coursera feedback for the options:'
+                  : 'Official Coursera feedback for the option:'}
+            </p>
+            {shared ? null : (
+              <div className="mt-1 space-y-1">
+                {options.map((option) => (
+                  <div
+                    key={option.key}
+                    className={promptClass}
+                    dangerouslySetInnerHTML={{ __html: option.text_html }}
+                  />
+                ))}
+              </div>
+            )}
+            <div
+              className={`mt-1 ${promptClass}`}
+              dangerouslySetInnerHTML={{ __html: group.html }}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function QuestionCard({
   question,
@@ -373,6 +552,7 @@ function QuestionCard({
   answer,
   review,
   submitted,
+  gradingMode,
   onSingle,
   onToggleMulti,
   onText,
@@ -468,24 +648,32 @@ function QuestionCard({
           {review ? (
             <div className="mt-3">
               {review.graded ? (
-                <p
-                  className={`rounded-lg px-3 py-2 text-xs font-medium ${
-                    review.correct
-                      ? 'bg-emerald-50 text-emerald-800'
+                <>
+                  <p
+                    className={`rounded-lg px-3 py-2 text-xs font-medium ${
+                      review.correct
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : review.earned && review.earned > 0
+                          ? 'bg-amber-50 text-amber-900'
+                          : 'bg-rose-50 text-rose-800'
+                    }`}
+                  >
+                    {review.correct
+                      ? `Correct (${review.earned} / ${review.points})`
                       : review.earned && review.earned > 0
-                        ? 'bg-amber-50 text-amber-900'
-                        : 'bg-rose-50 text-rose-800'
-                  }`}
-                >
-                  {review.correct
-                    ? `Correct (${review.earned} / ${review.points})`
-                    : review.earned && review.earned > 0
-                      ? `Partially correct (${review.earned} / ${review.points})`
-                      : `Incorrect (0 / ${review.points})`}
+                        ? `Partially correct (${review.earned} / ${review.points})`
+                        : `Incorrect (0 / ${review.points})`}
+                  </p>
+                  <VerifiedAnswer question={question} review={review} />
+                </>
+              ) : gradingMode === 'ungraded' ? (
+                <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  Not graded. Compare your answer with the course material.
                 </p>
               ) : (
                 <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                  Not graded. Compare your answer with the course material.
+                  Verification unavailable — Coursera did not expose a verified correct answer for
+                  this question. Your answer was saved for self-review.
                 </p>
               )}
               {review.explanation_html ? (
@@ -494,6 +682,7 @@ function QuestionCard({
                   dangerouslySetInnerHTML={{ __html: review.explanation_html }}
                 />
               ) : null}
+              <OptionFeedback question={question} review={review} />
             </div>
           ) : null}
         </div>

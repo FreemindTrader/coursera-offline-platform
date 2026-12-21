@@ -16,12 +16,22 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
-from ..models import Course, Lesson, Module, Quiz, QuizAttempt, QuizQuestion
+from ..models import (
+    Course,
+    Lesson,
+    Module,
+    Quiz,
+    QuizAttempt,
+    QuizFeedbackSnapshot,
+    QuizQuestion,
+)
 from ..schemas import (
     QuizAnswersIn,
     QuizAttemptCreateIn,
     QuizAttemptOut,
     QuizAttemptSubmitIn,
+    QuizOfficialFeedbackOut,
+    QuizOptionFeedbackOut,
     QuizOptionOut,
     QuizOut,
     QuizQuestionOut,
@@ -32,6 +42,9 @@ from ..services import learning, quizzes
 router = APIRouter(prefix='/api/quizzes', tags=['quizzes'])
 
 _QUESTION_LOAD = selectinload(Quiz.questions).selectinload(QuizQuestion.options)
+_FEEDBACK_LOAD = selectinload(Quiz.feedback_snapshots).selectinload(
+    QuizFeedbackSnapshot.questions
+)
 
 
 def _user_key(value: str | None) -> str:
@@ -41,7 +54,9 @@ def _user_key(value: str | None) -> str:
 
 def _load_quiz_by_id(db: Session, quiz_id: int) -> Quiz:
     quiz = db.scalar(
-        select(Quiz).where(Quiz.id == quiz_id).options(_QUESTION_LOAD)
+        select(Quiz)
+        .where(Quiz.id == quiz_id)
+        .options(_QUESTION_LOAD, _FEEDBACK_LOAD)
     )
     if quiz is None:
         raise HTTPException(status_code=404, detail='Quiz not found')
@@ -53,7 +68,9 @@ def _load_quiz_by_lesson(db: Session, lesson_id: int) -> Quiz:
     if lesson is None:
         raise HTTPException(status_code=404, detail='Lesson not found')
     quiz = db.scalar(
-        select(Quiz).where(Quiz.lesson_id == lesson_id).options(_QUESTION_LOAD)
+        select(Quiz)
+        .where(Quiz.lesson_id == lesson_id)
+        .options(_QUESTION_LOAD, _FEEDBACK_LOAD)
     )
     if quiz is None:
         raise HTTPException(status_code=404, detail='No parsed offline quiz for this lesson')
@@ -96,7 +113,25 @@ def _source_file(quiz: Quiz, course: Course) -> str:
 
 
 def _quiz_out(quiz: Quiz, module: Module, course: Course) -> QuizOut:
-    gradeable = quizzes.quiz_is_gradeable(quiz)
+    info = quizzes.quiz_grading_info(quiz)
+    snapshot = info['snapshot']
+    official_feedback = None
+    if snapshot is not None:
+        official_feedback = QuizOfficialFeedbackOut(
+            available=snapshot.feedback_status == 'graded',
+            status=snapshot.feedback_status,
+            source=snapshot.source,
+            feedback_id=snapshot.feedback_id,
+            submission_id=snapshot.submission_id,
+            attempt_id=snapshot.attempt_id,
+            latest_score=snapshot.latest_score,
+            highest_score=snapshot.highest_score,
+            max_score=snapshot.max_score,
+            fetched_at=snapshot.fetched_at,
+            verified_questions=int(info['official_verified_questions']),
+            total_questions=len(quiz.questions),
+            imported=True,
+        )
     return QuizOut(
         id=quiz.id,
         lesson_id=quiz.lesson_id,
@@ -104,13 +139,15 @@ def _quiz_out(quiz: Quiz, module: Module, course: Course) -> QuizOut:
         course_id=course.id,
         title=quiz.title,
         question_count=len(quiz.questions),
-        grading_available=gradeable,
-        grading_mode='local-deterministic' if gradeable else 'ungraded',
+        grading_available=bool(info['grading_available']),
+        grading_mode=info['grading_mode'],
+        grading_source=info['grading_source'],
         description_html=_resolve_course(quiz.description_html, course.id),
         warnings=_warnings(quiz),
         source_format=quiz.source_format or quizzes.SOURCE_FORMAT,
         format_version=quiz.format_version or quizzes.FORMAT_VERSION,
         source_file=_source_file(quiz, course),
+        official_feedback=official_feedback,
         questions=[
             QuizQuestionOut(
                 key=question.question_key,
@@ -159,6 +196,22 @@ def _review_out(items: list[dict], course_id: int) -> list[QuizReviewOut]:
                 explanation_html=_resolve_course(
                     str(item.get('explanation_html') or ''), course_id
                 ),
+                option_feedback=[
+                    QuizOptionFeedbackOut(
+                        option_key=str(entry.get('option_key') or ''),
+                        feedback_html=_resolve_course(
+                            str(entry.get('feedback_html') or ''), course_id
+                        ),
+                        correct=entry.get('correct')
+                        if isinstance(entry.get('correct'), bool)
+                        else None,
+                    )
+                    for entry in item.get('option_feedback') or []
+                    if isinstance(entry, dict)
+                ],
+                answer_status=str(item.get('answer_status') or 'unknown'),
+                answer_source=str(item.get('answer_source') or ''),
+                official_correctness=str(item.get('official_correctness') or ''),
             )
         )
     return reviews

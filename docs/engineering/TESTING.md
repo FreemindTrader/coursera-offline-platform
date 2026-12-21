@@ -76,3 +76,46 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
   wrote to `validation_coursera_completeness/full-run`; it did not modify the saved
   archive under `validation_second_lesson/out`.
 - Plex, Jellyfin, Emby, and SKYBOX application playback was not tested.
+
+## 2026-12-21 — Official Coursera quiz feedback
+
+Runtime/test Python: 3.14.6 on Windows via workspace `.venv-whisperx/Scripts/python.exe`
+(required for SQLAlchemy/Pydantic in backend tests; `requests`, `bs4`, `lxml` present).
+Node v24.18.0, npm; Playwright 1.66.0 with bundled Chromium for the built-UI check.
+
+| Command | Result |
+|---|---|
+| `python -m unittest discover -s tests/backend -t .` | `Ran 169 tests in 10.224s` — `OK` (baseline 164; new `tests/backend/test_quiz_feedback.py`, plus new assertions in it after option-feedback exposure) |
+| `python -m unittest discover -s tests/cli -t .` | `Ran 132 tests in 21.122s` — `OK (skipped=2)` (baseline 112; new `tests/cli/test_quiz_feedback.py`, 20 tests) |
+| `npm test -- --run` (from `src/frontend`) | 11 files, 71 tests passed (baseline 66; 2 new option-feedback tests, 13 in `QuizView.test.tsx`) |
+| `npm run build` (from `src/frontend`) | `tsc --noEmit && vite build` exit 0; `dist/assets/index-BzH0eAFf.js`, `dist/assets/index-BbBBowEH.css` |
+| `python -m compileall -q src/dl_coursera src/dl_coursera_run.py src/backend/app` | exit 0 |
+| `git diff --check` | exit 0 (only Git LF/CRLF warnings) |
+| `tests.cli.test_quiz_feedback` targeted run | `Ran 20 tests ... OK` |
+| `tests.backend.test_quiz_feedback` + `tests.backend.test_quizzes` | `Ran 18 tests ... OK` |
+| `tests.backend.test_quiz_feedback` alone | `Ran 5 tests ... OK` |
+| Live read-only `fetch_quiz_feedback` (owner cookies from an untracked temp copy) | Official outcomes and verified keys for `5eDC5` (4/5), `U6cQr` (3.25/4, checkbox option truth) and `mtrWw` (0/7, no keys) matched the captured responses. |
+| Real-archive enrichment on temp copies (`C:\Coursera\Archive\ibm-rag-and-agentic-ai`, `google-data-analytics` → temp output dirs) | Each course `enriched=1, errors=0`; IBM 4 verified / 5 questions (1 rejected single-choice unknown); Google 4 / 4 (checkbox `m4KbXk=true`, `HqLXZy=false`, mapped to local `opt-1`). Source archives byte-untouched; only sidecars + report created. |
+| Temp-DB import + API (temp `OFFLINE_PLATFORM_DATA`) | 2 courses, 2 lessons, 2 quizzes, 9 quiz questions, 0 errors; IBM API `grading_mode='coursera-partial'`, `grading_available=false`, official outcome 4/5; Google `coursera-verified`, true, 3.25/4. Submit all-correct: Google `graded=true 4.0/4.0`; IBM `graded=false score=null`, 4 verified correct entries with explanations + 1 unknown. Retakes created new attempts and kept history (2 attempts). |
+| Built-UI Playwright check (local uvicorn port 8791 serving `src/frontend/dist` with a temp copy of the enriched DB; all non-local requests aborted; script kept outside the repository) | `external=[]`, `errors=[]`. Google: 4 questions; banner "Official Coursera attempt outcome: 3.25 / 4"; all-correct submit "Score from verified Coursera answers: 4 / 4", 4 correct badges, 4 verified-answer labels, explanations plus `Official Coursera feedback` groups for checkbox Q3; retake with Q1 wrong gave "3 / 4", 1 incorrect badge, verified correct answer "Data analysis"; attempt history retained both attempts (`score 4/4`, `score 3/4`). IBM: 5 questions; banner "verified correct answers for 4 of 5 questions"; button "Submit for self-review"; 4 correct + 0 incorrect, 4 verified-answer labels, 1 "Verification unavailable" message, no overall score line; retake showed "partially verified" in history and persisted across reload. |
+
+Coverage added:
+
+- `tests/cli/test_quiz_feedback.py`: feedback normalization for single choice,
+  checkbox (option truth + chosen), text exact match, numeric/unknown, rejected selection,
+  no-submission/unavailable/failure documents; sidecar atomic roundtrip; GraphQL query
+  fragments; enrichment writes sidecar + report and leaves existing archive files
+  byte-identical; skips fully verified; rechecks partial; retries `no_submission`;
+  missing HTML; `Spec` cache mapping to numbered course directories; missing crawl cache;
+  CLI help/flag and exit codes.
+- `tests/backend/test_quiz_feedback.py`: partial verified grading with unknown question
+  and per-question review; rejected selection is never proof; fully verified scoring,
+  retake history and snapshot history across new feedback ids; idempotent rescan;
+  option feedback mapped to local keys; no-submission sidecar; option-count mismatch.
+- `src/frontend/src/components/QuizView.test.tsx`: verified banner/outcome/score,
+  verified answers and explanations; partial quiz unknown messaging; `no_submission`
+  explanation; shared option feedback rendered once; distinct option feedback labelled and
+  deduplicated against the explanation.
+- Skipped tests remain the two cookie-gated authenticated CLI tests (`skipped=2`).
+- Not verified: real browser check of the untouched production archive, and live NAS
+  deployment/API (NAS still serves the previous build; no deployment was performed).

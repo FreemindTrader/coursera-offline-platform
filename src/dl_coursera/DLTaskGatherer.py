@@ -1,6 +1,7 @@
 import os
 import zipfile
 import io
+import json
 import logging
 import re
 
@@ -291,6 +292,15 @@ class DLTaskGatherer:
 
     def _gather_quiz(self, quiz, i):
         self._gather_supplement(quiz, i)
+        feedback = quiz.get('feedback')
+        if isinstance(feedback, dict):
+            data = (
+                json.dumps(feedback, ensure_ascii=False, indent=2) + '\n'
+            ).encode('UTF-8')
+            self._add_file_task(
+                data,
+                self._see('%02d@%s.quiz-feedback.json' % (1, quiz['slug'])),
+            )
 
     def _gather_cml(self, cml, i, supplement, audio_src=None):
         import bs4

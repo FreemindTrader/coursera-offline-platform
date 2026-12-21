@@ -302,6 +302,22 @@ class QuizQuestionOut(BaseModel):
     points: float = 1.0
 
 
+class QuizOfficialFeedbackOut(BaseModel):
+    available: bool = False
+    status: str = 'not_available'
+    source: str = ''
+    feedback_id: str = ''
+    submission_id: str = ''
+    attempt_id: str = ''
+    latest_score: float | None = None
+    highest_score: float | None = None
+    max_score: float | None = None
+    fetched_at: str = ''
+    verified_questions: int = 0
+    total_questions: int = 0
+    imported: bool = False
+
+
 class QuizSummaryOut(BaseModel):
     id: int
     lesson_id: int
@@ -311,6 +327,7 @@ class QuizSummaryOut(BaseModel):
     question_count: int = 0
     grading_available: bool = False
     grading_mode: str = 'ungraded'
+    grading_source: str = ''
 
 
 class QuizOut(QuizSummaryOut):
@@ -319,6 +336,7 @@ class QuizOut(QuizSummaryOut):
     source_format: str = 'dl_coursera-html-v1'
     format_version: str = 'quiz-v1'
     source_file: str = ''
+    official_feedback: QuizOfficialFeedbackOut | None = None
     questions: list[QuizQuestionOut] = Field(default_factory=list)
 
 
@@ -341,6 +359,12 @@ class QuizAttemptSubmitIn(BaseModel):
     answers: dict[str, str | list[str]] | None = None
 
 
+class QuizOptionFeedbackOut(BaseModel):
+    option_key: str
+    feedback_html: str = ''
+    correct: bool | None = None
+
+
 class QuizReviewOut(BaseModel):
     question_key: str
     position: int
@@ -353,6 +377,10 @@ class QuizReviewOut(BaseModel):
     correct_options: list[str] | None = None
     accepted_answers: list[str] | None = None
     explanation_html: str = ''
+    option_feedback: list[QuizOptionFeedbackOut] = Field(default_factory=list)
+    answer_status: str = 'unknown'
+    answer_source: str = ''
+    official_correctness: str = ''
 
 
 class QuizAttemptOut(BaseModel):

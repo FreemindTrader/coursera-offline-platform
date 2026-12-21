@@ -147,6 +147,11 @@ class Quiz(Base):
     attempts: Mapped[list['QuizAttempt']] = relationship(
         back_populates='quiz', cascade='all, delete-orphan'
     )
+    feedback_snapshots: Mapped[list['QuizFeedbackSnapshot']] = relationship(
+        back_populates='quiz',
+        cascade='all, delete-orphan',
+        order_by='QuizFeedbackSnapshot.id',
+    )
 
 
 class QuizQuestion(Base):
@@ -166,7 +171,8 @@ class QuizQuestion(Base):
     question_type: Mapped[str] = mapped_column(String(32), default='text')
     prompt_html: Mapped[str] = mapped_column(Text, default='')
     points: Mapped[float] = mapped_column(Float, default=1.0)
-    # Local answer metadata only. Imported Coursera quiz HTML never provides these.
+    # Local answer metadata only; imported Coursera HTML never provides these.
+    # Official verified Coursera answers are stored per snapshot in quiz_feedback_questions.
     correct_options_json: Mapped[str] = mapped_column(Text, default='[]')
     accepted_answers_json: Mapped[str] = mapped_column(Text, default='[]')
     numeric_tolerance: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -218,6 +224,88 @@ class QuizAttempt(Base):
     )
 
     quiz: Mapped[Quiz] = relationship(back_populates='attempts')
+
+
+class QuizFeedbackSnapshot(Base):
+    """One imported official Coursera post-submission feedback document.
+
+    Snapshots are kept per quiz so a newer submission never overwrites earlier evidence;
+    exactly one snapshot per quiz is marked current for grading and API display.
+    """
+
+    __tablename__ = 'quiz_feedback_snapshots'
+    __table_args__ = (
+        UniqueConstraint('quiz_id', 'snapshot_key', name='uq_quiz_feedback_snapshot_key'),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    quiz_id: Mapped[int] = mapped_column(
+        ForeignKey('quizzes.id', ondelete='CASCADE'), index=True
+    )
+    snapshot_key: Mapped[str] = mapped_column(String(160), default='')
+    source: Mapped[str] = mapped_column(String(64), default='coursera_attempt_review')
+    source_path: Mapped[str] = mapped_column(Text, default='')
+    source_hash: Mapped[str] = mapped_column(String(64), default='')
+    feedback_status: Mapped[str] = mapped_column(String(24), default='unavailable')
+    feedback_id: Mapped[str] = mapped_column(String(160), default='')
+    submission_id: Mapped[str] = mapped_column(String(160), default='')
+    attempt_id: Mapped[str] = mapped_column(String(160), default='')
+    latest_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    highest_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    verified_question_count: Mapped[int] = mapped_column(Integer, default=0)
+    total_question_count: Mapped[int] = mapped_column(Integer, default=0)
+    fetched_at: Mapped[str] = mapped_column(String(64), default='')
+    is_current: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    document_json: Mapped[str] = mapped_column(Text, default='{}')
+    imported_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_utcnow)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime, default=_utcnow, onupdate=_utcnow
+    )
+
+    quiz: Mapped[Quiz] = relationship(back_populates='feedback_snapshots')
+    questions: Mapped[list['QuizFeedbackQuestion']] = relationship(
+        back_populates='snapshot',
+        cascade='all, delete-orphan',
+        order_by='QuizFeedbackQuestion.part_position',
+    )
+
+
+class QuizFeedbackQuestion(Base):
+    """Normalized official feedback for one question inside a snapshot."""
+
+    __tablename__ = 'quiz_feedback_questions'
+    __table_args__ = (
+        UniqueConstraint(
+            'snapshot_id', 'question_key', name='uq_quiz_feedback_question_key'
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey('quiz_feedback_snapshots.id', ondelete='CASCADE'), index=True
+    )
+    question_key: Mapped[str] = mapped_column(String(160), default='')
+    part_id: Mapped[str] = mapped_column(String(320), default='')
+    part_position: Mapped[int] = mapped_column(Integer, default=0)
+    question_type: Mapped[str] = mapped_column(String(160), default='')
+    kind: Mapped[str] = mapped_column(String(32), default='unknown')
+    correctness: Mapped[str] = mapped_column(String(32), default='')
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    answer_status: Mapped[str] = mapped_column(String(24), default='unknown')
+    # Local option keys mapped by option position, never guessed from a rejected pick.
+    correct_options_json: Mapped[str] = mapped_column(Text, default='[]')
+    accepted_answers_json: Mapped[str] = mapped_column(Text, default='[]')
+    selected_option_ids_json: Mapped[str] = mapped_column(Text, default='[]')
+    selected_option_keys_json: Mapped[str] = mapped_column(Text, default='[]')
+    selected_answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    options_json: Mapped[str] = mapped_column(Text, default='[]')
+    feedback_html: Mapped[str] = mapped_column(Text, default='')
+    feedback_text: Mapped[str] = mapped_column(Text, default='')
+    feedback_source: Mapped[str] = mapped_column(String(64), default='coursera_attempt_review')
+
+    snapshot: Mapped[QuizFeedbackSnapshot] = relationship(back_populates='questions')
 
 
 class Resource(Base):

@@ -53,6 +53,22 @@ export type QuizQuestion = {
   points: number;
 };
 
+export type QuizOfficialFeedback = {
+  available: boolean;
+  status: string;
+  source: string;
+  feedback_id: string;
+  submission_id: string;
+  attempt_id: string;
+  latest_score: number | null;
+  highest_score: number | null;
+  max_score: number | null;
+  fetched_at: string;
+  verified_questions: number;
+  total_questions: number;
+  imported: boolean;
+};
+
 export type Quiz = {
   id: number;
   lesson_id: number;
@@ -62,15 +78,23 @@ export type Quiz = {
   question_count: number;
   grading_available: boolean;
   grading_mode: string;
+  grading_source?: string;
   description_html: string;
   warnings: string[];
   source_format: string;
   format_version: string;
   source_file: string;
+  official_feedback?: QuizOfficialFeedback | null;
   questions: QuizQuestion[];
 };
 
 export type QuizAnswerValue = string | string[];
+
+export type QuizOptionFeedback = {
+  option_key: string;
+  feedback_html: string;
+  correct?: boolean | null;
+};
 
 export type QuizReview = {
   question_key: string;
@@ -84,6 +108,10 @@ export type QuizReview = {
   correct_options: string[] | null;
   accepted_answers: string[] | null;
   explanation_html: string;
+  option_feedback?: QuizOptionFeedback[];
+  answer_status?: string;
+  answer_source?: string;
+  official_correctness?: string;
 };
 
 export type QuizAttempt = {

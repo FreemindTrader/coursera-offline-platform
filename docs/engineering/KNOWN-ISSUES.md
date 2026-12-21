@@ -143,3 +143,17 @@ downloaded and visible. All 48 archive collections were audited through
 | Promotional drafts not posted | By design | `docs/community/` drafts prepared for owner review; no posts, tags, GitHub Release, ghcr image or PyPI package published by this task. |
 | `npm audit --omit=dev` could not run locally | NOT TESTED | Local network TLS error during the task (`npm audit` failed before producing a report); Dependabot configured for ongoing dependency updates. |
 | Windows/macOS Docker Desktop, Unraid, TrueNAS SCALE not tested | Open — not verified | Documented as expected/untested in README and FAQ; only Linux/Synology Docker Compose and manual Windows dev were exercised. |
+
+## 2026-12-21 — Official Coursera quiz feedback
+
+| Issue | Status | Evidence / action |
+|---|---|---|
+| Single-choice `INCORRECT` feedback does not reveal the correct option | External limitation | Coursera exposes only `correctness` and the chosen option for single choice; IBM `5eDC5` rejected part stays `answer_status='unknown'` and is not shown as verified. |
+| Numeric, regex, plain/rich text, code-expression and multiple-fillable-blank parts expose no usable answer key | External limitation | Normalized as `text`/`unknown` with `answer_status='unknown'`; only correctness, score and question-level feedback are stored. |
+| Feedback exists only after a submitted attempt, at crawl/enrichment time | By design | `no_submission` sidecar is recorded when no submission exists; active draft state exposes no keys. Offline retakes never submit to Coursera. |
+| Partial quizzes show no overall offline score | By design | Only per-question verified results are shown (`coursera-partial`, `graded=false`, `score=null`); a full score requires every question verified. |
+| `--enrich-quiz-feedback` is not wired into `--sync-missing` or the downloads UI/API | Open — feature gap | Enrichment is a standalone per-course CLI command; the downloads options and sync flows do not call it yet. |
+| Production archive not enriched and NAS not deployed by this task | Open — operational step | Live archive content was untouched; verification used temp copies of IBM RAG and Google Data Analytics quizzes. Run `--enrich-quiz-feedback` per course and deploy when authorized. |
+| Quiz-to-feedback matching depends on part order/ids and option counts | Accepted limitation | `part_id`/ordinal matching and option-position mapping; incompatible kinds or option-count mismatches downgrade to `unknown` instead of guessing. Re-run enrichment after quiz HTML structure changes. |
+| Checkbox option feedback often repeats one explanation across options | Source data behaviour | Stored per option; UI collapses identical text into one block and labels distinct option groups (real `U6cQr` Q3 produces two groups, one shared by three options). |
+| Offline scoring is not official Coursera grading | By design | UI labels scores as "Calculated offline from official Coursera feedback; this is not a new Coursera submission." |

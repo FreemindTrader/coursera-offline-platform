@@ -1,101 +1,266 @@
 # Offline quiz parsing, storage and playback — implementation
 
-Delivered slice (2026-12-18, `main`): downloaded `dl_coursera --quiz`
-quiz pages are parsed into normalized database rows and played in the React app
-with explicit ungraded messaging. No official answer keys, grading thresholds,
-feedback or attempt history are invented; downloaded quizzes never contain them.
+Two delivered slices:
 
-Status: `INTEGRATION VERIFIED` — `TEST VERIFIED` locally (backend suite,
-frontend suite/build and an isolated real-archive import/API run passed), then
-deployed to the NAS and verified live on 2026-12-18 (see deployment record in
-`CURRENT-LEARNING-IMPLEMENTATION.md`). Committed and pushed to `main`.
+1. **2026-12-18** — downloaded `dl_coursera --quiz` pages are parsed into normalized
+   database rows and played in the React app. Raw quiz HTML has no answer keys, so those
+   quizzes are ungraded by default.
+2. **2026-12-21** — official Coursera post-submission feedback (correctness, verified correct
+   answers where Coursera exposes them, explanations, per-option feedback, scores and
+   attempt identifiers) is extracted into `.quiz-feedback.json` sidecars, imported into
+   dedicated snapshot tables, and used by the offline quiz player. Unverified answers stay
+   explicitly unknown; nothing is fabricated.
 
-## Components
+Status (2026-12-21 slice): `INTEGRATION VERIFIED` locally. CLI 132 tests OK (2 skipped),
+backend 169 tests OK, frontend 71 tests passing and production build exit 0; real-archive
+temp-copy enrichment, import, API and built-UI Playwright checks passed with all non-local
+requests blocked. Not deployed to the NAS; production archives were not modified.
 
-- `src/backend/app/models.py` — new tables: `quizzes` (one-to-one
-  with `lessons`, source path/hash, format version, warnings, grading mode),
-  `quiz_questions` (key, source id, position, type, sanitized prompt HTML,
-  points, local-only answer metadata), `quiz_options` (key, position, sanitized
-  text HTML) and `quiz_attempts` (user key, status, answers JSON, optional local
-  score, timestamps). `create_all` creates the tables at startup; no existing
-  table columns changed.
-- `src/backend/app/services/quizzes.py` — detects `div.quiz-question`
-  pages, parses `div.quiz-prompt` and `ul.quiz-options` radio/checkbox inputs
-  into `text`, `single_choice`, `multiple_choice` or `unknown` questions,
-  sanitizes prompt/option/description HTML (removes scripts, forms, inputs,
-  styles and remote media, rewrites local assets to the course asset endpoint
-  with a `__COURSE__` placeholder), validates answers and offers a deterministic
-  local grader for quizzes that carry complete locally authored answer metadata.
-  Imported downloaded quizzes are stored with `grading_available=false`,
-  `grading_mode='ungraded'` and the ungraded warning.
-- `src/backend/app/services/importer.py` — parses a quiz lesson's
-  HTML resource during import/rescan. Unchanged source keeps the quiz id and
-  question rows (attempts survive); changed source rebuilds questions while
-  keeping the quiz id and attempts; a source that is no longer a quiz page
-  removes the normalized quiz. `ImportStats` now reports `quizzes` and
-  `quiz_questions`.
-- `src/backend/app/api/routes_quizzes.py` — registered under
-  `/api/quizzes` with the device-auth guard:
-  - `GET /api/quizzes/lesson/{lesson_id}` — normalized quiz, asset placeholder
-    replaced with the real course id, relative `source_file`.
-  - `GET /api/quizzes/{quiz_id}/attempts?user=local` — attempt history (newest
-    first; submitted attempts include review).
-  - `POST /api/quizzes/{quiz_id}/attempts` — resumes the user's in-progress
-    attempt; `retry=true` abandons an in-progress draft and starts a new one.
+## 1. Original slice — 2026-12-18
+
+- `src/backend/app/models.py` — tables `quizzes` (one-to-one with `lessons`, source
+  path/hash, format version, warnings, grading mode), `quiz_questions` (key, source id,
+  position, type, sanitized prompt HTML, points, local-only answer metadata),
+  `quiz_options` (key, position, sanitized text HTML) and `quiz_attempts` (user key,
+  status, answers JSON, optional local score, timestamps). `create_all` creates the tables
+  at startup; no existing table columns changed.
+- `src/backend/app/services/quizzes.py` — detects `div.quiz-question` pages, parses
+  `div.quiz-prompt` and `ul.quiz-options` radio/checkbox inputs into `text`,
+  `single_choice`, `multiple_choice` or `unknown` questions, sanitizes
+  prompt/option/description HTML (removes scripts, forms, inputs, styles and remote media,
+  rewrites local assets to the course asset endpoint with a `__COURSE__` placeholder),
+  validates answers and offers a deterministic local grader for quizzes that carry complete
+  locally authored answer metadata.
+- `src/backend/app/services/importer.py` — parses a quiz lesson's HTML resource during
+  import/rescan. Unchanged source keeps the quiz id and question rows (attempts survive);
+  changed source rebuilds questions while keeping the quiz id and attempts; a source that
+  is no longer a quiz page removes the normalized quiz.
+- `src/backend/app/api/routes_quizzes.py` — registered under `/api/quizzes` with the
+  device-auth guard:
+  - `GET /api/quizzes/lesson/{lesson_id}` — normalized quiz, asset placeholder replaced
+    with the real course id, relative `source_file`.
+  - `GET /api/quizzes/{quiz_id}/attempts?user=local` — attempt history (newest first;
+    submitted attempts include review).
+  - `POST /api/quizzes/{quiz_id}/attempts` — resumes the user's in-progress attempt;
+    `retry=true` abandons an in-progress draft and starts a new one.
   - `GET /api/quizzes/attempts/{attempt_id}` — attempt detail.
-  - `PUT /api/quizzes/attempts/{attempt_id}/answers` — validates and saves a
-    draft while the attempt is in progress.
-  - `POST /api/quizzes/attempts/{attempt_id}/submit` — validates answers, stores
-    the submission and returns review. Ungraded quizzes return `graded=false`,
-    `score=null`, `max_score=null` and review entries with `graded=false` and
-    no answer keys.
-- `src/backend/app/schemas.py` / `services/library.py` — quiz API
-  schemas; `LessonOut.has_quiz` tells the client whether a normalized quiz
-  exists.
-- `src/frontend/src/api.ts` and
-  `src/frontend/src/components/QuizView.tsx` — quiz types/helpers
-  and interactive player: text areas, radio single choice, checkbox multiple
-  choice, unsupported-type warning, draft save, submit, review, retry and
-  attempt history. `LessonView` renders `QuizView` when `lesson.has_quiz` is
-  true and keeps the previous raw-reading fallback for unparsed quiz pages.
+  - `PUT /api/quizzes/attempts/{attempt_id}/answers` — validates and saves a draft.
+  - `POST /api/quizzes/attempts/{attempt_id}/submit` — validates answers, stores the
+    submission and returns review.
+- `src/frontend/src/api.ts` and `src/frontend/src/components/QuizView.tsx` — quiz types
+  and interactive player: inputs per question type, unsupported-type warning, draft save,
+  submit, review, retry and attempt history.
 
-## Grading policy
+Original grading policy is unchanged for quizzes without a feedback sidecar: no local
+answer metadata means ungraded (`grading_available=false`, `grading_mode='ungraded'`,
+score `null`). Locally authored metadata is still labelled `local-deterministic` and never
+presented as official Coursera grading.
 
-Downloaded Coursera quiz HTML has no answer keys. When no local answer metadata
-is present, every question is ungraded and submission never produces a score.
-If a test or future authoring tool sets complete local metadata
-(`correct_options_json`, `accepted_answers_json`, optional
-`numeric_tolerance`, `explanation_html`), the quiz reports
-`grading_mode='local-deterministic'`, and both UI and API label the score as
-local, not official Coursera grading. Partial metadata leaves the quiz ungraded.
+## 2. Official Coursera feedback — verified API findings (2026-12-21)
 
-## Verification evidence (2026-12-18)
+Live read-only probes and two controlled practice-quiz submissions on the owner's
+authorized account were used; no restriction was bypassed. Captured responses are kept
+outside the repository in the workspace probe folder and are not committed.
 
-- Backend: `python -m unittest discover -s tests/backend -t .` (from the repository root)
-  → `Ran 147 tests in 6.963s`, `OK` (13 new tests in `tests/backend/test_quizzes.py`;
-  existing 134 still pass).
-- Frontend: `npm test` (from `src/frontend`) → 6 files, 32 tests
-  passed (8 new in `QuizView.test.tsx`).
-- Frontend: `npm run build` → `tsc --noEmit && vite build` exit 0.
-- `git diff --check` → exit 0 (only expected Git LF/CRLF warnings).
-- Real archive check in an isolated temporary database (archive untouched):
-  imported `C:\Coursera\Archive\ibm-ai-workflow` → 6 courses, 15 modules,
-  304 lessons, 549 resources, 9 normalized quizzes, 37 questions, 0 errors.
-  All 9 `GET /api/quizzes/lesson/{id}` returned 200 with ungraded mode and no
-  `__COURSE__` placeholder leaks; empty submissions stored no score
-  (`graded=false`, `score=null`, all review entries ungraded).
+| Finding | Evidence |
+|---|---|
+| Draft pages expose prompts/options only. | The web `QueryState` query (used by the crawler) returns question prompts and options without answer keys. |
+| Official verification is delivered only after a submitted attempt, through the authenticated GraphQL query `AssignmentFeedback` (`SubmissionState.queryState.feedback`). | Probe responses for IBM RAG practice `5eDC5` (submission `bwOaDvuSEfG1eA7_-AQ_6w`) and Google Data Analytics practice `U6cQr` (submission `8h9RBfaTEfGfRgr_wI-CQw`). |
+| GraphQL introspection is disabled. | Introspection probe rejected; fields were taken from captured client queries. |
+| `feedback` carries a per-part `correctness` (`CORRECT` / `INCORRECT`), numeric `score` / `maxScore` (graded attempts expose `autoGradedFeedbackOutcome`; manual-style parts use `manuallyGradedFeedbackOutcome`), `feedback` HTML, `questionSchema.options[]` and the learner's response. | `5eDC5`: 4/5 across 5 parts; `U6cQr`: 3.25/4 across 4 parts. |
+| Checkbox parts (`Submission_GradedCheckboxQuestion`) expose option-level `correctlyAnswered` plus per-option `feedback` and `checkboxResponse.chosen`. | `U6cQr`: `m4KbXk` correct, `HqLXZy` incorrect; both selected. |
+| Text exact-match parts (`Submission_GradedTextExactMatchQuestion`) expose `correctAnswers`. | Normalized into `accepted_answers` / `accepted_answer_ids`. |
+| Ungraded-attempt graded quizzes can return `feedback` with score 0, "You did not choose an option." and no usable keys. | Probe `mtrWw` (0/7) normalizes to `graded` with zero verified questions. |
+| Numeric, regex, plain/rich text, code-expression and multiple-fillable-blank parts expose no reliable answer key in the captured responses. | Normalized as `text` (or `unknown`) with `answer_status='unknown'`. |
+| A question marked `INCORRECT` proves only that the selected option(s) were rejected; it never proves another option is correct. | Encoded in `normalize_part`; regression test `test_rejected_selection_is_never_treated_as_proof_of_another_option`. |
 
-## Deployment notes / limitations
+## 3. Extraction and normalization rules
 
-- Deployed on the NAS on 2026-12-18 together with the Current Learning slice:
-  the existing library was rescanned (`POST /api/library/rescan`) and populated
-  28 normalized quizzes / 133 questions with 0 errors. Live verification:
-  `GET /api/quizzes/lesson/148` returned 200 ungraded with 2 questions, and
-  `/courses/3/learn/148` rendered the ungraded banner, title, answer inputs and
-  self-review actions with no error alerts. Submission was not exercised live to
-  avoid creating a user attempt. Full deployment evidence:
-  `CURRENT-LEARNING-IMPLEMENTATION.md` → "NAS deployment and live verification".
-- Real quiz math markup (for example KaTeX spans) is preserved as sanitized HTML
-  text; scripts are intentionally not executed offline.
-- No official Coursera grading, answer keys, thresholds or feedback exist in
-  downloaded files and none are fabricated.
+`src/dl_coursera/quiz_feedback.py` (schema `quiz-feedback-v1`, `source='coursera_attempt_review'`):
+
+| Case | `answer_status` | Verified answer |
+|---|---|---|
+| Checkbox question with any option-level `correctlyAnswered` values | `verified` | Options with `correctlyAnswered=true`. |
+| Checkbox question marked `CORRECT` without option truth | `verified` | The chosen option ids (a correct checkbox submission proves every chosen option correct). |
+| Single-choice question marked `CORRECT` with exactly one chosen option | `verified` | That chosen option. |
+| `TextExactMatch` with non-empty `correctAnswers` | `verified` | `accepted_answers` (+ `accepted_answer_ids`). |
+| Single-choice `INCORRECT`, numeric/regex/plain text/code/blanks, missing schema | `unknown` | Empty — never inferred. |
+
+The normalizer preserves raw Coursera ids: `part_id`, `part_position`, `question_type`
+(GraphQL typename), `correctness`, `score`, `max_score`, `selected_option_ids`,
+`selected_answer`, `correct_option_ids`, `accepted_answers`, `accepted_answer_ids`,
+`options[{position, option_id, display_text, correct, feedback_html}]`, `feedback_html`,
+`feedback_text`, `source`, plus top-level `feedback_id`, `submission_id`, `attempt_id`,
+`outcome{latest_score, highest_score, max_score}`, `verified_question_count` and
+`unknown_question_count`. `feedback_status` is `graded`, `no_submission` or `unavailable`.
+
+Sidecar location: `<quiz folder>/<NN@quiz-slug>.quiz-feedback.json` next to the quiz HTML
+(atomic `.part` write + replace). Download flow: `Crawler.crawl_quiz` queries the latest
+submission id and, when one exists, fetches feedback and stores it on the quiz dict;
+otherwise it records a `no_submission` document. `DLTaskGatherer` writes that feedback
+document as an additional file task. Feedback failures are logged as warnings and never
+break quiz HTML download.
+
+## 4. Incremental enrichment of existing archives
+
+```bash
+python src/dl_coursera_run.py --enrich-quiz-feedback \
+  --outdir <archive-root> --slug <course-slug> --cookies <cookies.txt>
+```
+
+- Requires an existing `<archive-root>/<course>/` directory with `.cache/crawl.json` and
+  valid cookies; no course media, readings, subtitles or quiz HTML is downloaded or
+  modified. Only additive `.quiz-feedback.json` sidecars and one cache report are written.
+- Walks every `type='Quiz'` item in the crawl cache (also `Spec` caches, mapping each
+  course to its numbered `NN@course` child directory) and locates the quiz HTML by its
+  shortened (`[:40]`) `NN@slug` folder and `NN@*.html` file, skipping `.cache/` and
+  `resource/`.
+- Skips a quiz only when its existing sidecar is `graded` and every question is
+  `verified`. Partial, ungraded, `no_submission`, `unavailable` and missing sidecars are
+  re-fetched on the next run, so a quiz submitted later can gain verified answers without
+  touching other content.
+- Report: `<course>/.cache/quiz-feedback-enrichment.json`, schema
+  `quiz-feedback-enrichment-v1`, with `summary{quizzes_found, enriched, skipped_verified,
+  no_submission, unavailable, missing_html, errors, verified_questions,
+  unknown_questions}` and per-quiz `items[]` (`quiz_html`, `sidecar`, `action`,
+  `feedback_status`, verified/total counts, error text). The CLI prints the summary to
+  stderr and exits 1 only when `errors > 0`.
+- `--enrich-quiz-feedback` is a standalone mode; it is not wired into `--sync-missing` or
+  the downloads API. Run it per course when quiz feedback should be refreshed.
+
+## 5. Backend storage and import
+
+New tables (created by `create_all`; no existing columns altered):
+
+- `quiz_feedback_snapshots` — one row per imported feedback document:
+  `quiz_id` (FK cascade), `snapshot_key` (unique per quiz: `feedback:<feedbackId>`, else
+  `submission:<submissionId>`, else status or content hash), `source`, `source_path`,
+  `source_hash`, `feedback_status`, `feedback_id`, `submission_id`, `attempt_id`,
+  `latest_score`, `highest_score`, `max_score`, `verified_question_count`,
+  `total_question_count`, `fetched_at`, `is_current`, `document_json`, timestamps.
+  Historical snapshots are never overwritten by a newer submission; exactly one snapshot
+  per quiz is `is_current`.
+- `quiz_feedback_questions` — normalized per-question official evidence per snapshot:
+  `question_key` (local quiz question), `part_id`, `part_position`, `question_type`,
+  `kind`, `correctness`, `score`, `max_score`, `answer_status`,
+  `correct_options_json` (local option keys), `accepted_answers_json`,
+  `selected_option_ids_json`, `selected_option_keys_json`, `selected_answer`,
+  `options_json` (sanitized per-option feedback), `feedback_html`, `feedback_text`,
+  `feedback_source`.
+
+Import (`services/quizzes.import_quiz_for_lesson` → `import_feedback_for_quiz`):
+
+- Looks for `feedback_path_for_html(raw_html_path)` after parsing the HTML. No sidecar or
+  an invalid one deactivates any current snapshot (history rows are kept) and restores the
+  original ungraded warning.
+- Matches sidecar questions to local questions by `part_id` == local `source_id`, then by
+  ordinal, accepting only compatible kinds (`single_choice`/`multiple_choice`/`text`;
+  `unknown` local questions are compatible with any).
+- Maps Coursera option ids to local option keys by position only when option counts are
+  equal and every position is present. Verified keys are stored only when every key maps;
+  otherwise `answer_status` becomes `unknown`. Text accepted answers are kept as written.
+- Same `snapshot_key`: row updated in place; questions rebuilt only when the document hash
+  or question count changed. New key: new snapshot inserted, previous current snapshots
+  set `is_current=false`. Unchanged rescans are idempotent and preserve snapshot ids,
+  question ids and all local attempts.
+- Warning when a `graded` snapshot verifies fewer questions than the quiz has (counts are
+  included); warning naming the status (`no_submission`, `unavailable`, ...) when no
+  feedback is available.
+
+Grading (`services/quizzes.grade_attempt`, `quiz_grading_info`):
+
+| `grading_mode` | `grading_available` | Meaning |
+|---|---|---|
+| `coursera-verified` | true | Every local question has a compatible officially verified answer; offline score = verified-key grading. |
+| `coursera-partial` | false | Some questions are officially verified; per-question review is graded for those, unverified ones return `graded=false`, `correct=null`, `answer_status='unknown'`; overall `score=null` and `graded=false`. |
+| `local-deterministic` | true | Every question is gradable through complete local metadata (if official keys also exist for some questions they take precedence, but the overall mode stays labelled local, not official Coursera grading). |
+| `ungraded` | false | No keys; self-review only. |
+
+Official verified keys take precedence over local metadata per question. Review entries
+carry `answer_status` (`verified` / `local` / `unknown`), `answer_source`
+(`coursera_attempt_review`, `local_metadata`, or empty), `official_correctness`,
+`official_score`, `official_max_score`, `explanation_html` (official question-level
+`feedback`), and `option_feedback[{option_key, feedback_html, correct}]` — the captured
+per-option feedback mapped to local option keys by position when option counts match
+(empty-text options omitted). Attempt-specific feedback on an unverified question is not
+presented as grading for a new offline answer.
+
+API additions (backward compatible; defaults `null`/`false`/empty):
+
+- `QuizOut.grading_source`, `QuizOut.official_feedback`
+  (`QuizOfficialFeedbackOut`: `available`, `status`, `source`, `feedback_id`,
+  `submission_id`, `attempt_id`, `latest_score`, `highest_score`, `max_score`,
+  `fetched_at`, `verified_questions`, `total_questions`, `imported`).
+- `QuizSummaryOut.grading_source`.
+- `QuizReviewOut.answer_status`, `answer_source`, `official_correctness`,
+  `option_feedback`.
+- Quiz questions payloads still contain no answer keys.
+
+## 6. Offline quiz experience
+
+`QuizView.tsx`:
+
+- Banners: emerald "Verified Coursera quiz feedback" (with the captured official attempt
+  outcome, e.g. `3.25 / 4`), violet "Partially verified quiz" (`X of N` verified, no overall
+  score), sky "Locally graded quiz", amber "Offline practice quiz — ungraded" with
+  `no_submission` / zero-verified / `unavailable` explanations.
+- Answer, submit and review: verified questions show `Correct / Partially correct /
+  Incorrect (earned / points)`, "Verified correct answer(s)" option HTML (or accepted
+  answers for text), the official explanation, and `Official Coursera feedback` blocks
+  for per-option feedback (shared text shown once; distinct texts labelled with the
+  option(s)). Unverified questions show "Verification unavailable — Coursera did not
+  expose a verified correct answer for this question." and no score.
+- "Retry quiz" starts a new independent local attempt; history lists each attempt with
+  `score X/Y` (verified), `partially verified`, or `ungraded` and lets the user view any
+  prior attempt. Retaking never submits to Coursera; scores are computed offline from the
+  captured verified answers and labelled "Calculated offline from official Coursera
+  feedback; this is not a new Coursera submission."
+
+## 7. Verification evidence (2026-12-21)
+
+| Check | Result |
+|---|---|
+| `python -m unittest discover -s tests/backend -t .` | `Ran 169 tests in 10.224s` — `OK` |
+| `python -m unittest discover -s tests/cli -t .` | `Ran 132 tests in 21.122s` — `OK (skipped=2)` |
+| `npm test -- --run` (from `src/frontend`) | 11 files, 71 tests passed |
+| `npm run build` (from `src/frontend`) | `tsc --noEmit && vite build` exit 0 (`dist/assets/index-BzH0eAFf.js`) |
+| `python -m compileall -q src/dl_coursera src/dl_coursera_run.py src/backend/app` | exit 0 |
+| `git diff --check` | exit 0 |
+| Live read-only `fetch_quiz_feedback` (owner cookies, existing submissions) | Official outcomes and verified keys for `5eDC5`, `U6cQr`, `mtrWw` matched captured responses. |
+| Real-archive enrichment on temp copies (IBM RAG + Google Data Analytics) | `enriched=1, errors=0` each; IBM 4 verified / 5 questions; Google 4 / 4 including checkbox option truth; source archives untouched. |
+| Temp-database import + API | 2 courses, 2 quizzes, 9 questions, 0 errors; IBM `coursera-partial` / `grading_available=false`; Google `coursera-verified` / true; offline submit gave Google 4.0/4.0, IBM `graded=false`, 4 correct verified entries + 1 unknown; retakes created new attempts with history retained. |
+| Built UI Playwright check (local uvicorn + built `dist`, all non-local requests aborted) | 0 external requests, 0 console/page errors. Google quiz: banner outcome `3.25 / 4`; all-correct offline submit `4 / 4`, 4 correct badges, 4 verified-answer labels, explanations and per-option feedback blocks rendered; retake with one wrong answer gave `3 / 4`, 1 incorrect badge and the verified correct answer; history kept both attempts. IBM partial quiz: banner `4 of 5 questions`, submit button "Submit for self-review", 4 correct + 1 "Verification unavailable", no overall score, retake/history persisted across reload. |
+
+Test files: `tests/cli/test_quiz_feedback.py` (20 tests: normalization, sidecar roundtrip,
+enrichment writes/skips/rechecks, Spec mapping, CLI flag/exit codes),
+`tests/backend/test_quiz_feedback.py` (5 tests: import, verified/unknown grading, option
+feedback, snapshot history, rejected-selection rule, no_submission, option-count mismatch),
+`src/frontend/src/components/QuizView.test.tsx` (13 quiz tests including verified, partial,
+option feedback and explanation-deduplication rendering).
+
+## 8. Limitations
+
+- Single-choice `INCORRECT` responses do not reveal the correct option; those questions
+  remain `unknown` unless the captured attempt answered them correctly or the question is a
+  checkbox/text-exact-match type exposing keys.
+- Numeric, regex, plain/rich text, code-expression and multiple-fillable-blank parts have
+  no extracted verified keys; only correctness, score and question-level feedback are
+  recorded.
+- Feedback is captured only when a submitted attempt exists at crawl/enrichment time
+  (`no_submission` otherwise) and only for questions/attempts the account can legitimately
+  access. Retaking offline never creates a Coursera submission; to verify new attempts
+  online, submit on Coursera and re-run enrichment.
+- Partial quizzes deliberately show no overall score; offline scores exist only when every
+  question is officially verified (`coursera-verified`) or complete local metadata exists.
+- Enrichment needs valid cookies and account authorization; it is a separate CLI mode and
+  is not wired into `--sync-missing` or the downloads UI/API.
+- No-submission/draft quizzes stay unverified. The `mtrWw`-style "ungraded attempt"
+  response with zero verified questions is preserved as `graded` with unknown answers
+  (ungraded mode).
+- Matching to local questions relies on `part_id`/ordinal order and option-position
+  mapping; a changed option count or incompatible question kind downgrades that question
+  to `unknown` rather than guessing.
+- Real quiz math markup (KaTeX spans) is preserved as sanitized HTML text; scripts are
+  intentionally not executed offline.
+- The 2026-12-21 slice has not been deployed to the NAS; live NAS checks used the earlier
+  build. No production archive was enriched by this task.

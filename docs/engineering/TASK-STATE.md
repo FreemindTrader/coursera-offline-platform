@@ -1913,3 +1913,106 @@ Verification executed:
 - Git: no commit or push was made (per the task instruction); `git mv` renames are staged,
   edits remain unstaged, and two new files are untracked (`tests/__init__.py`,
   `docs/architecture/repository-structure.md`).
+
+## 2026-12-21 — Coursera quiz official feedback extraction and offline integration
+
+Objective (owner task, 2026-12-21): capture Coursera post-submission quiz feedback
+(correctness, verified correct answers where Coursera legitimately exposes them,
+explanations, per-option checkbox feedback, scores, attempt identifiers), preserve it in
+the archive and normalized database, enrich existing downloaded quizzes incrementally
+without re-downloading course assets, and let offline users answer, submit, review verified
+results, read explanations, retake quizzes and track scores. Never fabricate unavailable
+answers; explicitly mark them unknown.
+
+Acceptance criteria:
+- `AssignmentFeedback` / `QueryState` behavior recorded from real authorized probes (submitted
+  attempts reveal correctness, feedback text, scores; only checkbox option-level
+  `correctlyAnswered` and text exact-match `correctAnswers` expose verified keys; a rejected
+  single-choice option never proves another option correct).
+- Downloader writes a `.quiz-feedback.json` sidecar next to quiz HTML (schema
+  `quiz-feedback-v1`); partial/unknown answers are explicit; raw Coursera IDs and source are
+  preserved.
+- `dl_coursera --enrich-quiz-feedback` enriches existing archive quizzes without
+  re-downloading course assets; writes a JSON enrichment report; skips already fully verified
+  quizzes; preserves media/readings/subtitles.
+- Backend imports the sidecar idempotently into new feedback snapshot/question tables
+  (history retained across new feedback snapshots), exposes official feedback summary,
+  grading status and per-question verified/unknown review; local grader remains labelled
+  local and non-official; existing ungraded behavior unchanged.
+- Frontend shows official verified status, per-question correct/incorrect, verified correct
+  answers, explanations, unknown-verification messaging, retakes and score history.
+- Automated tests (CLI, backend, frontend) pass; frontend builds; real captured feedback
+  fixtures and (if authorized session is valid) a live read-only enrichment check pass without
+  modifying user archives except additive sidecars when explicitly run.
+- Repository knowledge updated (QUIZ-IMPLEMENTATION, DECISIONS, TESTING, KNOWN-ISSUES,
+  TASK-STATE, AiCompanyV5 report) and changes committed/pushed per Phase 9.
+
+Baseline (2026-12-21, before edits, commit `1647abc`): CLI `python -m unittest discover -s
+tests/cli -t .` -> OK (skipped=2); backend `python -m unittest discover -s tests/backend -t .`
+-> `Ran 164 tests ... OK`; frontend `npm test -- --run` -> 11 files / 66 tests passed.
+
+Completion record (2026-12-21):
+
+```
+Task: Extract Coursera quiz answers/feedback and integrate into offline platform
+Repository: FreemindTrader/coursera-offline-platform (branch main, baseline 1647abc)
+Applicable SOP: SOP-000, SOP-004, SOP-005 v2.0, SOP-010, CB-STD-001/002
+Files changed:
+  new  src/dl_coursera/quiz_feedback.py
+  mod  src/dl_coursera/Crawler.py
+  mod  src/dl_coursera/DLTaskGatherer.py
+  mod  src/dl_coursera_run.py                      (--enrich-quiz-feedback)
+  mod  src/backend/app/models.py                   (QuizFeedbackSnapshot, QuizFeedbackQuestion + comment)
+  mod  src/backend/app/services/quizzes.py         (sidecar import, snapshot history, official grading, option feedback)
+  mod  src/backend/app/schemas.py                  (QuizOfficialFeedbackOut, QuizOptionFeedbackOut, review fields)
+  mod  src/backend/app/api/routes_quizzes.py       (official feedback + option feedback output)
+  mod  src/frontend/src/api.ts                     (feedback/review types)
+  mod  src/frontend/src/components/QuizView.tsx    (verified/partial UX, verified answers, option feedback, retake/history)
+  mod  src/frontend/src/components/QuizView.test.tsx
+  new  tests/backend/test_quiz_feedback.py         (5 tests)
+  new  tests/cli/test_quiz_feedback.py             (20 tests)
+  mod  docs/engineering/{QUIZ-IMPLEMENTATION,DECISIONS,TESTING,KNOWN-ISSUES,TASK-STATE}.md
+Build status: frontend `npm run build` (`tsc --noEmit && vite build`) exit 0
+  (dist/assets/index-BzH0eAFf.js); python `compileall` on changed source exit 0;
+  `git diff --check` exit 0 (only Git LF/CRLF warnings). Backend is interpreted Python; no
+  separate compile build.
+Tests executed:
+  backend  `python -m unittest discover -s tests/backend -t .` -> Ran 169 tests in 10.224s, OK
+  CLI      `python -m unittest discover -s tests/cli -t .`     -> Ran 132 tests in 21.122s, OK (skipped=2)
+  frontend `npm test -- --run`                                 -> 11 files, 71 tests passed
+  targeted `tests.cli.test_quiz_feedback` -> 20 tests OK;
+           `tests.backend.test_quiz_feedback tests.backend.test_quizzes` -> 18 tests OK;
+           `tests.backend.test_quiz_feedback` -> 5 tests OK
+Tests passed: all executed tests passed; 2 pre-existing cookie-gated CLI tests skipped.
+Tests failed: none.
+Integration verification: PASS (local, not deployed)
+  - Live read-only fetch_quiz_feedback matched captured official responses for 5eDC5,
+    U6cQr, mtrWw (two controlled practice attempts were submitted on the owner's authorized
+    account during the earlier investigation session; none during final verification).
+  - Temp-copy enrichment of real IBM RAG and Google Data Analytics quizzes:
+    enriched=1/errors=0 each; IBM 4 verified of 5; Google 4 of 4 incl. checkbox option
+    truth; original archives untouched; only additive sidecars + cache report written.
+  - Temp DB import/API: 2 quizzes/9 questions/0 errors; IBM coursera-partial (no overall
+    score, 4 verified + 1 unknown); Google coursera-verified; submit all-correct ->
+    Google 4.0/4.0, IBM graded=false score=null; retakes kept history.
+  - Built-UI Playwright check (local uvicorn + built dist, non-local requests aborted):
+    external=[], errors=[]; Google verified flow 4/4 -> retake wrong 3/4 with verified
+    correct answer, history retained; IBM partial flow 4 correct + 1 unavailable, no overall
+    score, checkbox option feedback shown; history persisted across reload.
+Regression verification: existing CLI/backend/frontend suites pass; legacy
+  GET /api/quizzes/lesson and ungraded/local grading behavior unchanged; new API fields
+  default to null/false/empty. No existing quiz tables altered columns; new tables via
+  create_all.
+Known limitations: single-choice INCORRECT exposes no correct option (stays unknown);
+  numeric/regex/plain/rich text/code/blanks expose no keys; feedback captured only for
+  submitted attempts at crawl/enrichment time; offline retakes do not submit to Coursera;
+  partial quizzes show no overall score; enrichment is standalone CLI (not wired into
+  --sync-missing or downloads UI/API); matching relies on part order/ids and option counts
+  (mismatch -> unknown); production archives were not enriched and NAS was not redeployed;
+  per-option feedback for unverified questions is not shown as new-answer grading.
+Knowledge updated: docs/engineering/{QUIZ-IMPLEMENTATION,DECISIONS,TESTING,KNOWN-ISSUES,
+  TASK-STATE}.md; planned AiCompanyV5 report
+  SOP/CodeBuddy/Reports/2026-12-21-Coursera-Quiz-Official-Feedback.md (+ index entry).
+Final status: INTEGRATION VERIFIED (local); commit/push recorded in final report and
+  follow-up completion commit.
+```

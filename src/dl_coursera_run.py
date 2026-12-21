@@ -602,6 +602,15 @@ def main():
         ),
     )
     parser.add_argument(
+        '--enrich-quiz-feedback',
+        action='store_true',
+        help=(
+            'fetch official post-submission quiz feedback for an existing archive '
+            'and write .quiz-feedback.json sidecars plus a cache report; '
+            'course media, readings, subtitles and quiz HTML are never re-downloaded'
+        ),
+    )
+    parser.add_argument(
         '--subtitles',
         metavar='LANGUAGES',
         default=None,
@@ -759,6 +768,47 @@ def main():
         )
         sys.stderr.flush()
         sys.exit(code)
+
+    if args['enrich_quiz_feedback']:
+        from dl_coursera import quiz_feedback
+
+        logging.basicConfig(level=logging.INFO)
+        outdir = args['outdir']
+        slug = args['slug']
+        course_dir = os.path.join(outdir, slug)
+        if not os.path.isdir(course_dir):
+            parser.error('course directory does not exist: %s' % course_dir)
+        if not args['cookies']:
+            parser.error('--cookies is required with --enrich-quiz-feedback')
+        try:
+            report = quiz_feedback.enrich_archive(
+                outdir, slug, cookies_file=args['cookies']
+            )
+        except Exception as exc:
+            print(
+                'Quiz feedback enrichment failed: %s: %s' % (type(exc).__name__, exc),
+                file=sys.stderr,
+                flush=True,
+            )
+            sys.exit(1)
+        summary = report['summary']
+        print(
+            'Quiz feedback enrichment: %d quizzes, %d enriched, %d skipped verified, '
+            '%d no submission, %d unavailable, %d missing HTML, %d errors -> %s'
+            % (
+                summary['quizzes_found'],
+                summary['enriched'],
+                summary['skipped_verified'],
+                summary['no_submission'],
+                summary['unavailable'],
+                summary['missing_html'],
+                summary['errors'],
+                report['report_path'],
+            ),
+            file=sys.stderr,
+            flush=True,
+        )
+        sys.exit(1 if summary['errors'] else 0)
 
     _announce_newer_version()
 

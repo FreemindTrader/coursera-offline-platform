@@ -13,6 +13,7 @@ from .define import *
 
 from .lib.misc import format_dict, TmpFile
 from .markup import CML, normalize_asset_names
+from . import quiz_feedback
 
 PRIO_SPEC = 'A'
 PRIO_COURSE = 'B'
@@ -1069,6 +1070,40 @@ class Crawler:
             quiz['items'].append(
                 CourseMaterialSupplementItemCML(html=html, assets=assets)
             )
+
+            # Official correctness, explanations and verified answer keys are only
+            # exposed after a submission. Read them without starting or submitting
+            # anything; absence of a submission is recorded explicitly.
+            last = attempts.get('lastSubmission') or {}
+            submission = last.get('submission') if isinstance(last, dict) else None
+            submission_id = (
+                str(submission.get('id') or '') if isinstance(submission, dict) else ''
+            )
+            try:
+                if submission_id:
+                    feedback = quiz_feedback.fetch_quiz_feedback(
+                        sess,
+                        course['id'],
+                        quiz['id'],
+                        quiz_slug=quiz['slug'],
+                        content_type=quiz.get('contentType') or '',
+                        submission_id=submission_id,
+                        graphql_call=Crawler._graphql,
+                    )
+                else:
+                    feedback = quiz_feedback.empty_document(
+                        course['id'],
+                        quiz['id'],
+                        quiz_slug=quiz['slug'],
+                        content_type=quiz.get('contentType') or '',
+                        status='no_submission',
+                    )
+                quiz['feedback'] = feedback
+            except Exception as exc:
+                logging.warning(
+                    '[crawl_quiz] could not fetch official feedback for %s: %s: %s'
+                    % (quiz['slug'], type(exc).__name__, exc)
+                )
 
         def crawl_assets(ids):
             if len(ids) == 0:
