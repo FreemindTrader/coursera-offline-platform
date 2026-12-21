@@ -2011,8 +2011,10 @@ Known limitations: single-choice INCORRECT exposes no correct option (stays unkn
   (mismatch -> unknown); production archives were not enriched and NAS was not redeployed;
   per-option feedback for unverified questions is not shown as new-answer grading.
 Knowledge updated: docs/engineering/{QUIZ-IMPLEMENTATION,DECISIONS,TESTING,KNOWN-ISSUES,
-  TASK-STATE}.md; planned AiCompanyV5 report
+  TASK-STATE}.md; AiCompanyV5 report
   SOP/CodeBuddy/Reports/2026-12-21-Coursera-Quiz-Official-Feedback.md (+ index entry).
-Final status: INTEGRATION VERIFIED (local); commit/push recorded in final report and
-  follow-up completion commit.
+Commit: af9cb6a — feat(quiz): capture official Coursera feedback and integrate offline quiz
+  verification (18 files; pushed to origin/main on 2026-12-21).
+Final status: INTEGRATION VERIFIED (local); not deployed to the NAS; no production archive
+  was modified.
 ```
