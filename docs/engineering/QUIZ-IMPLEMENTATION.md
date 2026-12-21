@@ -11,10 +11,16 @@ Two delivered slices:
    dedicated snapshot tables, and used by the offline quiz player. Unverified answers stay
    explicitly unknown; nothing is fabricated.
 
-Status (2026-12-21 slice): `INTEGRATION VERIFIED` locally. CLI 132 tests OK (2 skipped),
-backend 169 tests OK, frontend 71 tests passing and production build exit 0; real-archive
-temp-copy enrichment, import, API and built-UI Playwright checks passed with all non-local
-requests blocked. Not deployed to the NAS; production archives were not modified.
+Status (2026-12-21): `INTEGRATION VERIFIED` locally and on DGNAS production. CLI 135
+tests OK (2 skipped), backend 170 tests OK, frontend 71 tests passing and production build
+exit 0. DGNAS runs image `sha256:45fa9fb716b016223399290ba35482f3cc79b7c5ddb469cd48ae83dd52091a66`
+(version 1.2.0); all 52 archives were traversed and enriched (574 sidecars, 52 reports,
+0 errors/missing HTML), with 574/574 report items mapped to unique sidecars. Rescan
+imported 506 feedback snapshots (49 graded, 457 no_submission; 54 verified / 402 unknown
+questions; 1 `coursera-verified` + 22 `coursera-partial` quizzes) while preserving
+courses 150, lessons 9345, quiz_attempts 1, lesson_progress 49 and course_state 7.
+68 sidecars (57 no_submission, 11 graded with 4 verified questions) are not yet imported
+because of a pre-existing duplicate-directory importer limitation (see §8).
 
 ## 1. Original slice — 2026-12-18
 
@@ -114,10 +120,17 @@ directory must already exist under `<archive-root>`.
 - Requires an existing `<archive-root>/<course>/` directory with `.cache/crawl.json` and
   valid cookies; no course media, readings, subtitles or quiz HTML is downloaded or
   modified. Only additive `.quiz-feedback.json` sidecars and one cache report are written.
-- Walks every `type='Quiz'` item in the crawl cache (also `Spec` caches, mapping each
-  course to its numbered `NN@course` child directory) and locates the quiz HTML by its
-  shortened (`[:40]`) `NN@slug` folder and `NN@*.html` file, skipping `.cache/` and
-  `resource/`.
+- Walks every `type='Quiz'` item in the crawl cache **with its crawl indices**
+  (`course → module → lesson → item`) and resolves the downloader's numbered directories
+  at each level (`NN@slug`, slugs truncated to 40 chars; `Spec` caches map the course to
+  its numbered `NN@course` child directory). Quiz items can repeat a slug in different
+  lessons (for example `case-study-quiz` and `quiz-questions` in every module of the IBM
+  AI-native data engineering Specialization) and two items in one lesson can share a
+  40-char truncated slug; index-based resolution keeps each quiz on its own HTML page and
+  sidecar instead of matching the first slug anywhere in the course. A slug-only
+  course-wide search remains only as a fallback for standalone callers without indices.
+- Report items also record `module_index`, `module_slug`, `lesson_index`, `lesson_slug`
+  and `item_index`, and the path fields are relative to the enriched course directory.
 - Skips a quiz only when its existing sidecar is `graded` and every question is
   `verified`. Partial, ungraded, `no_submission`, `unavailable` and missing sidecars are
   re-fetched on the next run, so a quiz submitted later can gain verified answers without
@@ -162,6 +175,14 @@ Import (`services/quizzes.import_quiz_for_lesson` → `import_feedback_for_quiz`
 - Maps Coursera option ids to local option keys by position only when option counts are
   equal and every position is present. Verified keys are stored only when every key maps;
   otherwise `answer_status` becomes `unknown`. Text accepted answers are kept as written.
+- Matches real `AssignmentFeedback` partIds whose embedded response id follows
+  `...!~SUBMITTER_VIEW_EVALUATION!~<response>` against local
+  `autoGradableResponseId~<response>` source ids (unique match only), falls back to
+  1-based local positions via `part_position + 1` (so an extra Overview question does not
+  shift ordinal matching), and rebuilds snapshot question mappings when local quiz HTML
+  changes even if the sidecar bytes are unchanged. Option truth with no true option (all
+  `correctlyAnswered=false`) stays `unknown` with empty keys rather than claiming a
+  verified answer.
 - Same `snapshot_key`: row updated in place; questions rebuilt only when the document hash
   or question count changed. New key: new snapshot inserted, previous current snapshots
   set `is_current=false`. Unchanged rescans are idempotent and preserve snapshot ids,
@@ -223,8 +244,8 @@ API additions (backward compatible; defaults `null`/`false`/empty):
 
 | Check | Result |
 |---|---|
-| `python -m unittest discover -s tests/backend -t .` | `Ran 169 tests in 10.224s` — `OK` |
-| `python -m unittest discover -s tests/cli -t .` | `Ran 132 tests in 21.122s` — `OK (skipped=2)` |
+| `python -m unittest discover -s tests/backend -t .` | `Ran 170 tests in 11.108s` — `OK` (includes the embedded-partId/Overview regression added with `e0d568b`) |
+| `python -m unittest discover -s tests/cli -t .` | `Ran 135 tests in 24.840s` — `OK (skipped=2)` (includes duplicate-slug regressions from `7f7418a` and the zero-key option-truth regression from `ffdc45c`) |
 | `npm test -- --run` (from `src/frontend`) | 11 files, 71 tests passed |
 | `npm run build` (from `src/frontend`) | `tsc --noEmit && vite build` exit 0 (`dist/assets/index-BzH0eAFf.js`) |
 | `python -m compileall -q src/dl_coursera src/dl_coursera_run.py src/backend/app` | exit 0 |
@@ -233,11 +254,16 @@ API additions (backward compatible; defaults `null`/`false`/empty):
 | Real-archive enrichment on temp copies (IBM RAG + Google Data Analytics) | `enriched=1, errors=0` each; IBM 4 verified / 5 questions; Google 4 / 4 including checkbox option truth; source archives untouched. |
 | Temp-database import + API | 2 courses, 2 quizzes, 9 questions, 0 errors; IBM `coursera-partial` / `grading_available=false`; Google `coursera-verified` / true; offline submit gave Google 4.0/4.0, IBM `graded=false`, 4 correct verified entries + 1 unknown; retakes created new attempts with history retained. |
 | Built UI Playwright check (local uvicorn + built `dist`, all non-local requests aborted) | 0 external requests, 0 console/page errors. Google quiz: banner outcome `3.25 / 4`; all-correct offline submit `4 / 4`, 4 correct badges, 4 verified-answer labels, explanations and per-option feedback blocks rendered; retake with one wrong answer gave `3 / 4`, 1 incorrect badge and the verified correct answer; history kept both attempts. IBM partial quiz: banner `4 of 5 questions`, submit button "Submit for self-review", 4 correct + 1 "Verification unavailable", no overall score, retake/history persisted across reload. |
+| DGNAS deployment (commits `7f7418a`, `e0d568b`, `ffdc45c`) | GitHub `origin/main` pushed; NAS source swapped with backups (`src.prev-7f7418a`, `src.prev-e0d568b`); `docker compose up -d --build` exit 0 three times; final image `sha256:45fa9fb7…`; container healthy; `/api/health` `version=1.2.0 courses=150 lessons=9345`; SPA `id="root"` with `/assets/index-BzH0eAFf.js`. |
+| NAS all-course enrichment (fixed hierarchy lookup) | `ALL_DONE seconds=932 courses=52 failed=0`; 52 reports + 574 sidecars; totals `quizzes_found=574, enriched=60, skipped_verified=0, no_submission=514, unavailable=0, missing_html=0, errors=0, verified_questions=58, unknown_questions=463`; 574 distinct sidecar paths, 0 duplicates/unreferenced; IBM Spec duplicate slugs (`Q3a5B`, `3ppjL`, `00zY7`, …) each map to their own lesson sidecar with matching `item_id`. |
+| NAS rescan + live API | Rescan `{"courses":150,"modules":726,"lessons":9345,"resources":13573,"quizzes":506,"quiz_questions":2894,"skipped":[],"errors":[]}`; snapshots 506 (49 graded / 457 no_submission; 1 current each), feedback questions 456 (54 verified / 402 unknown); grading modes 1 `coursera-verified`, 22 `coursera-partial`, 483 `ungraded`; live API quiz 3 `coursera-verified` outcome 3.25/4 4-of-4, quiz 93 `coursera-partial` 2 verified, quiz 218 `coursera-partial` 1 verified; quiz payloads contain no `correct_options`; attempts 1 / lesson_progress 49 / course_state 7 preserved. |
 
-Test files: `tests/cli/test_quiz_feedback.py` (20 tests: normalization, sidecar roundtrip,
-enrichment writes/skips/rechecks, Spec mapping, CLI flag/exit codes),
-`tests/backend/test_quiz_feedback.py` (5 tests: import, verified/unknown grading, option
-feedback, snapshot history, rejected-selection rule, no_submission, option-count mismatch),
+Test files: `tests/cli/test_quiz_feedback.py` (23 tests: normalization, zero-key option
+truth, sidecar roundtrip, enrichment writes/skips/rechecks, Spec mapping, duplicate quiz
+slug and truncated-slug collision mapping, CLI flag/exit codes),
+`tests/backend/test_quiz_feedback.py` (6 tests: import, embedded partId/Overview matching,
+verified/unknown grading, option feedback, snapshot history, rejected-selection rule,
+no_submission, option-count mismatch),
 `src/frontend/src/components/QuizView.test.tsx` (13 quiz tests including verified, partial,
 option feedback and explanation-deduplication rendering).
 
@@ -260,10 +286,17 @@ option feedback and explanation-deduplication rendering).
 - No-submission/draft quizzes stay unverified. The `mtrWw`-style "ungraded attempt"
   response with zero verified questions is preserved as `graded` with unknown answers
   (ungraded mode).
-- Matching to local questions relies on `part_id`/ordinal order and option-position
-  mapping; a changed option count or incompatible question kind downgrades that question
-  to `unknown` rather than guessing.
+- Matching to local questions uses exact part id, then a unique embedded response id
+  (`!~` suffix) compared with local `source_id`, then 1-based `part_position`/ordinal.
+  Option mapping still requires equal option counts and positions; a mismatch or
+  incompatible kind downgrades that question to `unknown` rather than guessing.
 - Real quiz math markup (KaTeX spans) is preserved as sanitized HTML text; scripts are
   intentionally not executed offline.
-- The 2026-12-21 slice has not been deployed to the NAS; live NAS checks used the earlier
-  build. No production archive was enriched by this task.
+- 68 of the 574 NAS sidecars are not yet imported: their quiz lessons remain classified as
+  readings because the pre-existing importer pairs legacy duplicate `NN@slug` item
+  directories by numeric prefix only (for example an archive contains both
+  `05@agents-vs-chatbots-fundamentals` and an older
+  `05@the-openai-agent-ecosystem-in-action`; the Quiz item receives the wrong directory
+  and the real quiz page becomes a leftover reading lesson). Those sidecars stay on disk
+  (57 `no_submission`, 11 graded holding 4 verified questions); fixing this requires a
+  deliberate importer/lesson migration with review of preserved lesson progress.

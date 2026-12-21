@@ -85,37 +85,49 @@ Node v24.18.0, npm; Playwright 1.66.0 with bundled Chromium for the built-UI che
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s tests/backend -t .` | `Ran 169 tests in 10.224s` — `OK` (baseline 164; new `tests/backend/test_quiz_feedback.py`, plus new assertions in it after option-feedback exposure) |
-| `python -m unittest discover -s tests/cli -t .` | `Ran 132 tests in 21.122s` — `OK (skipped=2)` (baseline 112; new `tests/cli/test_quiz_feedback.py`, 20 tests) |
+| `python -m unittest discover -s tests/backend -t .` | `Ran 170 tests in 11.108s` — `OK` (baseline 164; `tests/backend/test_quiz_feedback.py` now 6 tests including embedded partId/Overview regression) |
+| `python -m unittest discover -s tests/cli -t .` | `Ran 135 tests in 24.840s` — `OK (skipped=2)` (baseline 112; `tests/cli/test_quiz_feedback.py` now 23 tests including duplicate-slug and zero-key option-truth regressions) |
 | `npm test -- --run` (from `src/frontend`) | 11 files, 71 tests passed (baseline 66; 2 new option-feedback tests, 13 in `QuizView.test.tsx`) |
 | `npm run build` (from `src/frontend`) | `tsc --noEmit && vite build` exit 0; `dist/assets/index-BzH0eAFf.js`, `dist/assets/index-BbBBowEH.css` |
 | `python -m compileall -q src/dl_coursera src/dl_coursera_run.py src/backend/app` | exit 0 |
 | `git diff --check` | exit 0 (only Git LF/CRLF warnings) |
-| `tests.cli.test_quiz_feedback` targeted run | `Ran 20 tests ... OK` |
-| `tests.backend.test_quiz_feedback` + `tests.backend.test_quizzes` | `Ran 18 tests ... OK` |
-| `tests.backend.test_quiz_feedback` alone | `Ran 5 tests ... OK` |
+| `tests.cli.test_quiz_feedback` targeted run | `Ran 23 tests ... OK` (includes duplicate-slug-in-different-lessons, 40-char truncated-slug collision and zero-key option-truth regressions) |
+| `tests.backend.test_quiz_feedback` + `tests.backend.test_quizzes` | `Ran 19 tests ... OK` |
+| `tests.backend.test_quiz_feedback` alone | `Ran 6 tests ... OK` |
 | Live read-only `fetch_quiz_feedback` (owner cookies from an untracked temp copy) | Official outcomes and verified keys for `5eDC5` (4/5), `U6cQr` (3.25/4, checkbox option truth) and `mtrWw` (0/7, no keys) matched the captured responses. |
 | Real-archive enrichment on temp copies (`C:\Coursera\Archive\ibm-rag-and-agentic-ai`, `google-data-analytics` → temp output dirs) | Each course `enriched=1, errors=0`; IBM 4 verified / 5 questions (1 rejected single-choice unknown); Google 4 / 4 (checkbox `m4KbXk=true`, `HqLXZy=false`, mapped to local `opt-1`). Source archives byte-untouched; only sidecars + report created. |
 | Temp-DB import + API (temp `OFFLINE_PLATFORM_DATA`) | 2 courses, 2 lessons, 2 quizzes, 9 quiz questions, 0 errors; IBM API `grading_mode='coursera-partial'`, `grading_available=false`, official outcome 4/5; Google `coursera-verified`, true, 3.25/4. Submit all-correct: Google `graded=true 4.0/4.0`; IBM `graded=false score=null`, 4 verified correct entries with explanations + 1 unknown. Retakes created new attempts and kept history (2 attempts). |
 | Built-UI Playwright check (local uvicorn port 8791 serving `src/frontend/dist` with a temp copy of the enriched DB; all non-local requests aborted; script kept outside the repository) | `external=[]`, `errors=[]`. Google: 4 questions; banner "Official Coursera attempt outcome: 3.25 / 4"; all-correct submit "Score from verified Coursera answers: 4 / 4", 4 correct badges, 4 verified-answer labels, explanations plus `Official Coursera feedback` groups for checkbox Q3; retake with Q1 wrong gave "3 / 4", 1 incorrect badge, verified correct answer "Data analysis"; attempt history retained both attempts (`score 4/4`, `score 3/4`). IBM: 5 questions; banner "verified correct answers for 4 of 5 questions"; button "Submit for self-review"; 4 correct + 0 incorrect, 4 verified-answer labels, 1 "Verification unavailable" message, no overall score line; retake showed "partially verified" in history and persisted across reload. |
+| NAS mapping probe with fixed lookup (read-only, all 52 crawl archives) | 574 quiz items → 574 resolved HTML paths, 0 missing, 574 unique sidecars, 0 duplicate sidecar paths; IBM Spec duplicate slugs (`Q3a5B`, `3ppjL`, `00zY7`, …) resolve into their own lesson directories. |
+| NAS deployment (commits `7f7418a`, `e0d568b`, `ffdc45c`) | Each `docker compose -f docker/docker-compose.yml up -d --build` exited 0; final image `sha256:45fa9fb7…`, container healthy; `/api/health` `{"status":"ok","version":"1.2.0",...,"courses":150,"lessons":9345}`; SPA `id="root"` and `/assets/index-BzH0eAFf.js`. |
+| NAS all-course enrichment (`enrich_all.sh`, fixed positional CLI syntax) | `ALL_DONE seconds=932 courses=52 failed=0`, exit 0; 52 reports + 574 sidecars; aggregate: graded 60, no_submission 514, verified 58, unknown 463, missing_html 0, errors 0; report-to-sidecar check: 574 report items, 574 distinct sidecars, 0 duplicate, 0 unreferenced, 0 item_id mismatches. |
+| NAS rescan + live API after importer fixes | Rescan `{"courses":150,"modules":726,"lessons":9345,"resources":13573,"quizzes":506,"quiz_questions":2894,"skipped":[],"errors":[]}`; snapshots 506 (49 graded / 457 no_submission; one `is_current` each), feedback questions 456 (54 verified / 402 unknown); grading modes 1 `coursera-verified`, 22 `coursera-partial`, 483 `ungraded`; quiz 3 API `coursera-verified` outcome 3.25/4 4-of-4, quiz 93 `coursera-partial` 2 verified, quiz 218 `coursera-partial` 1 verified; quiz question payloads contain no `correct_options`; quiz_attempts 1, lesson_progress 49, course_state 7 preserved. |
 
 Coverage added:
 
 - `tests/cli/test_quiz_feedback.py`: feedback normalization for single choice,
   checkbox (option truth + chosen), text exact match, numeric/unknown, rejected selection,
-  no-submission/unavailable/failure documents; sidecar atomic roundtrip; GraphQL query
-  fragments; enrichment writes sidecar + report and leaves existing archive files
-  byte-identical; skips fully verified; rechecks partial; retries `no_submission`;
-  missing HTML; `Spec` cache mapping to numbered course directories; missing crawl cache;
-  CLI help/flag and exit codes.
+  option truth with no true option stays unknown, no-submission/unavailable/failure
+  documents; sidecar atomic roundtrip; GraphQL query fragments; enrichment writes sidecar
+  + report and leaves existing archive files byte-identical; skips fully verified; rechecks
+  partial; retries `no_submission`; missing HTML; `Spec` cache mapping to numbered course
+  directories; missing crawl cache; CLI help/flag and exit codes; duplicate quiz slugs in
+  different lessons map to distinct sidecars; two items sharing a 40-char truncated slug in
+  one lesson are disambiguated by item index.
 - `tests/backend/test_quiz_feedback.py`: partial verified grading with unknown question
   and per-question review; rejected selection is never proof; fully verified scoring,
   retake history and snapshot history across new feedback ids; idempotent rescan;
-  option feedback mapped to local keys; no-submission sidecar; option-count mismatch.
+  option feedback mapped to local keys; no-submission sidecar; option-count mismatch;
+  embedded `AssignmentFeedback` partIds with an extra Overview question map by response
+  id/part position, and changing the quiz HTML remaps an unchanged sidecar.
 - `src/frontend/src/components/QuizView.test.tsx`: verified banner/outcome/score,
   verified answers and explanations; partial quiz unknown messaging; `no_submission`
   explanation; shared option feedback rendered once; distinct option feedback labelled and
   deduplicated against the explanation.
 - Skipped tests remain the two cookie-gated authenticated CLI tests (`skipped=2`).
-- Not verified: real browser check of the untouched production archive, and live NAS
-  deployment/API (NAS still serves the previous build; no deployment was performed).
+- Not verified: browser-clicked production UI after deployment (built-UI Playwright ran
+  against a local temp DB; production was verified via health, SPA asset, rescan and live
+  API responses). 68 of 574 production sidecars are not imported because the pre-existing
+  importer pairs legacy duplicate numbered item directories by prefix only (see
+  QUIZ-IMPLEMENTATION §8); 54 of 58 verified sidecar questions are imported (the other 4
+  sit in 11 graded sidecars of those unnormalized lessons).

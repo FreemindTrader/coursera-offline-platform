@@ -1,7 +1,7 @@
 # Task state
 
 Repository: `FreemindTrader/coursera-offline-platform` · Branch: `main`
-· Updated: 2026-12-20
+· Updated: 2026-12-21
 
 ## Current objective — public release preparation (in progress)
 
@@ -2018,3 +2018,62 @@ Commit: af9cb6a — feat(quiz): capture official Coursera feedback and integrate
 Final status: INTEGRATION VERIFIED (local); not deployed to the NAS; no production archive
   was modified.
 ```
+
+## 2026-12-21 — DGNAS deployment and all-course quiz feedback enrichment (completed; supersedes local-only status above)
+
+Authorized owner follow-up: push the implementation, deploy to DGNAS, traverse all 52
+downloaded archives and apply the same official-feedback enrichment. Status:
+`INTEGRATION VERIFIED` (local + DGNAS production).
+
+Commits pushed to `origin/main`:
+- `7f7418a` fix(quiz): resolve feedback sidecars by crawl hierarchy. Enrichment now maps
+  course → module → lesson → item by crawl index with `NN@slug[:40]` names instead of a
+  course-wide first slug match. Cause: repeated slugs (`case-study-quiz`,
+  `quiz-questions` in IBM's Spec) made 574 quiz items collapse to 541 sidecars in the
+  first production run; the bad sidecars/reports were removed (541 + 52) before rerunning.
+- `e0d568b` fix(quiz): match embedded feedback part ids and remap on HTML changes.
+  Matches real `autoGradableElementId~…!~SUBMITTER_VIEW_EVALUATION!~<id>` partIds to
+  local `autoGradableResponseId~<id>` when unique, aligns position fallback to 1-based
+  local positions (`part_position + 1`), expires stale `quiz.questions` after HTML
+  rebuilds and rebuilds feedback mappings when local HTML changes; recovered 27 verified
+  answers lost behind Overview questions and fixed mapping for changed quiz HTML.
+- `ffdc45c` fix(quiz): keep option truth without a true option unknown (all-false
+  checkbox option truth now stays `unknown`, empty keys); the single affected NAS course
+  was re-enriched.
+
+Tests (local, after all fixes): CLI `Ran 135 tests ... OK (skipped=2)`; backend
+`Ran 170 tests ... OK`; frontend 11 files / 71 tests passed and `npm run build` exit 0
+(frontend unchanged since that run); `compileall` and `git diff --check` clean.
+New regressions: duplicate quiz slugs across lessons, truncated-slug collision within one
+lesson, embedded partId + Overview remap, zero-key option truth.
+
+DGNAS production (`/volume1/docker/00-Docker/coursera-offline`):
+- Backups before work: DB `appdata/backups/platform-20261221-133935.db`, old source
+  archive, `src.prev-7f7418a`, `src.prev-e0d568b`, `src.prev-ffdc45c`; final image
+  `sha256:45fa9fb716b016223399290ba35482f3cc79b7c5ddb469cd48ae83dd52091a66`; container
+  healthy; `/api/health` version 1.2.0, courses 150, lessons 9345; SPA `/assets/index-BzH0eAFf.js`.
+- Enrichment: `ALL_DONE seconds=932 courses=52 failed=0`, exit 0; 52 reports and 574
+  sidecars; totals `quizzes_found=574, enriched=60, skipped_verified=0, no_submission=514,
+  unavailable=0, missing_html=0, errors=0, verified_questions=58, unknown_questions=463`
+  (graded 60, no_submission 514); 574/574 report items map to unique sidecars, 0
+  duplicate/unreferenced/mismatched item_ids; IBM Spec duplicate slugs each own sidecar.
+- Rescan: `{"courses":150,"modules":726,"lessons":9345,"resources":13573,"quizzes":506,
+  "quiz_questions":2894,"skipped":[],"errors":[]}`; DB unchanged for progress/attempts:
+  quiz_attempts 1, lesson_progress 49, course_state 7. New tables: snapshots 506 (49
+  graded, 457 no_submission; one `is_current` each), feedback questions 456 (54 verified,
+  402 unknown); quizzes: 1 `coursera-verified`, 22 `coursera-partial`, 483 `ungraded`.
+- Live API: quiz 3 (lesson 161) `coursera-verified`, official outcome 3.25/4, 4/4
+  verified; quiz 93 (lesson 32660) `coursera-partial`, 2 verified with warning; quiz 218
+  (lesson 32944) `coursera-partial`, 1 verified; quiz question payloads include no
+  `correct_options`.
+- Known gap: 68 of 574 sidecars (57 `no_submission`, 11 graded with 4 verified questions)
+  belong to 68 quiz lessons the pre-existing importer classifies as readings because
+  legacy duplicate numbered item directories (`05@agents-vs-chatbots-fundamentals` vs
+  `05@the-openai-agent-ecosystem-in-action`, etc.) are paired by numeric prefix only.
+  Those sidecars remain on disk; fixing the pairing needs an importer/lesson migration
+  reviewed against lesson progress. 54 of the 58 verified sidecar questions are in DB.
+- Scratch rollback artifacts and helper scripts remain under `deploy-20261221/` and
+  `src.prev-*`; `appdata/probe_*.py`, `agg_quiz_feedback.py`, diagnostics left for audit.
+
+Final status: `INTEGRATION VERIFIED` (local tests + DGNAS live deployment, enrichment,
+rescan and API); remaining importer duplicate-directory gap documented above.
