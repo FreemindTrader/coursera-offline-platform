@@ -359,6 +359,9 @@ def import_quiz_for_lesson(
                     )
                 )
     session.flush()
+    # Rebuilt questions must be reloaded before feedback matching; otherwise the
+    # session can still hand back deleted QuizQuestion instances from the old HTML.
+    session.expire(quiz, ['questions'])
 
     feedback_path = feedback_path_for_html(raw_html_path)
     snapshot = None
@@ -443,7 +446,7 @@ def _match_sidecar_question(
     by_source: dict[str, QuizQuestion],
     used: set[int],
 ) -> tuple[QuizQuestion | None, bool]:
-    """Match a feedback part to its normalized question by part id, then by order.
+    """Match a feedback part to its normalized question by id, then by order.
 
     The boolean reports whether the local question type is compatible with the feedback
     kind; incompatible matches keep verified answers disabled rather than guessing.
@@ -454,6 +457,34 @@ def _match_sidecar_question(
     if candidate is not None and candidate.id not in used:
         compatible = _kind_matches(candidate.question_type, kind)
         return candidate, compatible
+    # Real AssignmentFeedback partIds wrap the response id, for example
+    # ``autoGradableElementId~<element>@4!~SUBMITTER_VIEW_EVALUATION!~<response>``,
+    # while quiz HTML names inputs ``autoGradableResponseId~<response>``. Match on
+    # that trailing response id only when exactly one unused question carries it.
+    if '!~' in part_id:
+        response_id = part_id.rsplit('!~', 1)[-1]
+        if response_id:
+            token_matches = [
+                question
+                for question in questions
+                if question.id not in used
+                and _source_response_id(question.source_id or '') == response_id
+            ]
+            if len(token_matches) == 1:
+                candidate = token_matches[0]
+                return candidate, _kind_matches(candidate.question_type, kind)
+    # Position fallback: part_position is the raw feedback part index (a leading
+    # TextBlock may be skipped, so parts can start at 1) while local question
+    # positions are 1-based. This keeps ordinal matching aligned when the quiz
+    # page contains an extra non-graded question such as an Overview block.
+    try:
+        local_position = int(sidecar_question.get('part_position')) + 1
+    except (TypeError, ValueError):
+        local_position = 0
+    if local_position > 0:
+        for candidate in questions:
+            if candidate.id not in used and int(candidate.position or 0) == local_position:
+                return candidate, _kind_matches(candidate.question_type, kind)
     # Fallback for text/reflect questions whose HTML input carries no source name.
     index = ordinal - 1
     if 0 <= index < len(questions):
@@ -461,6 +492,10 @@ def _match_sidecar_question(
         if candidate.id not in used:
             return candidate, _kind_matches(candidate.question_type, kind)
     return None, False
+
+
+def _source_response_id(source_id: str) -> str:
+    return source_id.rsplit('~', 1)[-1] if source_id else ''
 
 
 def _kind_matches(question_type: str, kind: str) -> bool:
@@ -602,6 +637,31 @@ def _import_feedback_questions(
         )
 
 
+def _feedback_mapping_stale(
+    quiz: Quiz,
+    document: dict[str, Any],
+    snapshot: QuizFeedbackSnapshot,
+) -> bool:
+    """True when saved feedback-to-question mappings no longer fit the local quiz."""
+    existing = sorted(
+        (str(mapped.part_id or ''), str(mapped.question_key or ''))
+        for mapped in snapshot.questions
+    )
+    questions = list(quiz.questions)
+    by_source = {question.source_id: question for question in questions if question.source_id}
+    used: set[int] = set()
+    expected: list[tuple[str, str]] = []
+    for ordinal, item in enumerate(
+        (q for q in document.get('questions') or [] if isinstance(q, dict)), start=1
+    ):
+        question, _compatible = _match_sidecar_question(item, ordinal, questions, by_source, used)
+        if question is None:
+            continue
+        used.add(question.id)
+        expected.append((str(item.get('part_id') or ''), str(question.question_key or '')))
+    return sorted(expected) != existing
+
+
 def import_feedback_for_quiz(
     session: Session,
     quiz: Quiz,
@@ -655,10 +715,16 @@ def import_feedback_for_quiz(
             setattr(snapshot, key, value)
 
     sidecar_question_count = len(document.get('questions') or [])
+    mapped_questions_stale = (
+        _feedback_mapping_stale(quiz, document, snapshot)
+        if snapshot is not None and previous_question_count
+        else False
+    )
     need_rebuild = (
         previous_hash != source_hash
         or previous_question_count == 0
         or previous_question_count != sidecar_question_count
+        or mapped_questions_stale
     )
     if need_rebuild:
         session.execute(

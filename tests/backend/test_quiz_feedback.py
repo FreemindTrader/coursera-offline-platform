@@ -554,6 +554,102 @@ class QuizFeedbackImportTests(unittest.TestCase):
         self.assertEqual(quiz['official_feedback']['status'], 'no_submission')
         self.assertTrue(any('no_submission' in w for w in quiz['warnings']))
 
+    def test_embedded_feedback_part_ids_match_after_an_overview_question(self):
+        html = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>Official Feedback Quiz</title></head>
+<body>
+<div class="quiz-instructions"><p>Answer all questions.</p></div>
+<div class="quiz-question"><div class="quiz-prompt"><h3>Overview</h3><p>Quiz overview.</p></div></div>
+<div class="quiz-question"><div class="quiz-prompt"><p>Which option is correct?</p></div>
+<ul class="quiz-options">
+<li><input name="autoGradableResponseId~response-one" type="radio"/> <div class="quiz-option-text"><p>First</p></div></li>
+<li><input name="autoGradableResponseId~response-one" type="radio"/> <div class="quiz-option-text"><p>Second</p></div></li>
+<li><input name="autoGradableResponseId~response-one" type="radio"/> <div class="quiz-option-text"><p>Third</p></div></li>
+</ul></div>
+<div class="quiz-question"><div class="quiz-prompt"><p>Select all that apply.</p></div>
+<ul class="quiz-options">
+<li><input name="autoGradableResponseId~response-two" type="checkbox"/> <div class="quiz-option-text"><p>Alpha</p></div></li>
+<li><input name="autoGradableResponseId~response-two" type="checkbox"/> <div class="quiz-option-text"><p>Beta</p></div></li>
+<li><input name="autoGradableResponseId~response-two" type="checkbox"/> <div class="quiz-option-text"><p>Gamma</p></div></li>
+</ul></div>
+</body></html>
+"""
+        doc = _document(
+            [
+                _question(
+                    'autoGradableElementId~single@4!~SUBMITTER_VIEW_EVALUATION!~response-one',
+                    'single_choice',
+                    options=[
+                        _option(1, 'A', 'First'),
+                        _option(2, 'B', 'Second'),
+                        _option(3, 'C', 'Third'),
+                    ],
+                    selected_option_ids=['B'],
+                    correct_option_ids=['B'],
+                    answer_status='verified',
+                    correctness='CORRECT',
+                    part_position=1,
+                ),
+                _question(
+                    'autoGradableElementId~multi@4!~SUBMITTER_VIEW_EVALUATION!~response-two',
+                    'multiple_choice',
+                    question_type='Submission_GradedCheckboxQuestion',
+                    options=[
+                        _option(1, 'X', 'Alpha'),
+                        _option(2, 'Y', 'Beta'),
+                        _option(3, 'Z', 'Gamma'),
+                    ],
+                    selected_option_ids=['X', 'Y'],
+                    correct_option_ids=['X', 'Z'],
+                    answer_status='verified',
+                    correctness='INCORRECT',
+                    part_position=2,
+                ),
+            ],
+            feedback_id='feedback-embedded',
+            submission_id='submission-embedded',
+        )
+        stats, _course, quiz_dir = self._import(doc)
+        (quiz_dir / '01@quiz-one.html').write_text(html, encoding='utf-8')
+        with support.session() as db:
+            stats = importer.import_library(db, self.root)
+            snapshot = db.query(QuizFeedbackSnapshot).order_by(QuizFeedbackSnapshot.id.desc()).first()
+            self.assertEqual(stats.quiz_questions, 3)
+            self.assertEqual(snapshot.verified_question_count, 2)
+            self.assertEqual(snapshot.total_question_count, 2)
+
+        client = self._client()
+        _lesson_id, quiz_id, quiz = self._quiz_bundle(client)
+        self.assertEqual(quiz['grading_mode'], 'coursera-partial')
+        self.assertEqual(quiz['official_feedback']['verified_questions'], 2)
+        self.assertTrue(any('2 of 3 questions' in w for w in quiz['warnings']))
+        keys = {q['source_id'] or 'text': q['key'] for q in quiz['questions']}
+        attempt = client.post(f'/api/quizzes/{quiz_id}/attempts', json={}).json()
+        body = client.post(
+            f'/api/quizzes/attempts/{attempt["id"]}/submit',
+            json={
+                'answers': {
+                    keys['text']: 'overview answer',
+                    keys['autoGradableResponseId~response-one']: 'opt-2',
+                    keys['autoGradableResponseId~response-two']: ['opt-1', 'opt-3'],
+                }
+            },
+        ).json()
+        self.assertFalse(body['graded'])
+        self.assertIsNone(body['score'])
+        review = {item['question_key']: item for item in body['review']}
+        single = review[keys['autoGradableResponseId~response-one']]
+        self.assertTrue(single['graded'])
+        self.assertTrue(single['correct'])
+        self.assertEqual(single['correct_options'], ['opt-2'])
+        multiple = review[keys['autoGradableResponseId~response-two']]
+        self.assertTrue(multiple['graded'])
+        self.assertTrue(multiple['correct'])
+        self.assertEqual(multiple['correct_options'], ['opt-1', 'opt-3'])
+        overview = review[keys['text']]
+        self.assertFalse(overview['graded'])
+        self.assertEqual(overview['answer_status'], 'unknown')
+
     def test_option_count_mismatch_keeps_answer_unknown(self):
         doc = _document(
             [
