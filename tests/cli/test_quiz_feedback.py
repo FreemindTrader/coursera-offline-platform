@@ -244,6 +244,26 @@ class FeedbackNormalizationTests(unittest.TestCase):
         self.assertEqual(question['answer_status'], 'unknown')
         self.assertEqual(question['accepted_answers'], [])
 
+    def test_option_truth_without_a_true_option_stays_unknown(self):
+        part = _checkbox_part()
+        for option in part['questionSchema']['options']:
+            option['correctlyAnswered'] = False
+        doc = qf.normalize_feedback('course-1', 'quiz-1', _state([part]))
+        question = doc['questions'][0]
+        self.assertEqual(question['kind'], 'multiple_choice')
+        self.assertEqual(question['answer_status'], 'unknown')
+        self.assertEqual(question['correct_option_ids'], [])
+        self.assertEqual([opt['correct'] for opt in question['options']], [False, False])
+        self.assertEqual(doc['verified_question_count'], 0)
+        self.assertEqual(doc['unknown_question_count'], 1)
+
+        single = _single_part(correctness='CORRECT')
+        for option in single['questionSchema']['options']:
+            option['correctlyAnswered'] = False
+        doc = qf.normalize_feedback('course-1', 'quiz-1', _state([single]))
+        self.assertEqual(doc['questions'][0]['answer_status'], 'unknown')
+        self.assertEqual(doc['questions'][0]['correct_option_ids'], [])
+
     def test_missing_feedback_and_failure_are_explicit_statuses(self):
         no_submission = qf.normalize_feedback(
             'course-1', 'quiz-1', {'__typename': 'Submission_SubmissionState', 'feedback': None}

@@ -737,12 +737,13 @@ def normalize_part(part: dict[str, Any], part_position: int = 0) -> dict[str, An
         correct_option_ids = [
             option['option_id'] for option in options if option['correct'] is True
         ]
-        answer_status = 'verified'
+        # Option truth with no true option proves no correct answer key.
+        answer_status = 'verified' if correct_option_ids else 'unknown'
     elif kind == 'single_choice' and option_truth and correctness == 'CORRECT':
         correct_option_ids = [
             option['option_id'] for option in options if option['correct'] is True
         ]
-        answer_status = 'verified'
+        answer_status = 'verified' if correct_option_ids else 'unknown'
     elif kind == 'multiple_choice' and correctness == 'CORRECT' and selected_option_ids:
         # A whole checkbox question marked CORRECT proves every chosen option is correct.
         correct_option_ids = list(dict.fromkeys(selected_option_ids))
