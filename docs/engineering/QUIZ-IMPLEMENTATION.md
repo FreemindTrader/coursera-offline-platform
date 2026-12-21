@@ -105,8 +105,11 @@ break quiz HTML download.
 
 ```bash
 python src/dl_coursera_run.py --enrich-quiz-feedback \
-  --outdir <archive-root> --slug <course-slug> --cookies <cookies.txt>
+  --outdir <archive-root> --cookies <cookies.txt> <course-slug>
 ```
+
+`<course-slug>` is a positional argument (there is no `--slug` flag); the course
+directory must already exist under `<archive-root>`.
 
 - Requires an existing `<archive-root>/<course>/` directory with `.cache/crawl.json` and
   valid cookies; no course media, readings, subtitles or quiz HTML is downloaded or

@@ -1010,6 +1010,39 @@ def _slug40(slug: str) -> str:
     return (slug or '')[:40]
 
 
+def _numbered_dir(parent: Path, index: int, slug: str) -> Path | None:
+    """Resolve a downloader directory ``NN@slug`` by its crawl position.
+
+    The downloader numbers modules, lessons and items by crawl order and
+    truncates slugs to 40 characters. Duplicate or truncated slugs are only
+    unique through the numeric prefix, so matching by index prevents one
+    lesson's quiz feedback from being written onto another lesson's quiz.
+    """
+    prefix = '%02d@' % (index + 1)
+    names = [prefix + slug] if slug else []
+    short = _slug40(slug)
+    if short and (prefix + short) not in names:
+        names.append(prefix + short)
+    for name in names:
+        candidate = parent / name
+        if candidate.is_dir():
+            return candidate
+    try:
+        candidates = sorted(
+            item
+            for item in parent.iterdir()
+            if item.is_dir() and item.name.startswith(prefix)
+        )
+    except OSError:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    for candidate in candidates:
+        if short and candidate.name[len(prefix):] == short:
+            return candidate
+    return None
+
+
 def _iter_course_nodes(crawl: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     if str(crawl.get('type') or '') == 'Spec':
         return [
@@ -1043,20 +1076,77 @@ def _find_course_dir(target: Path, course_slug: str, is_spec: bool) -> Path | No
     return None
 
 
-def _iter_quiz_items(course_node: dict[str, Any]) -> Iterable[dict[str, Any]]:
-    for module in course_node.get('modules') or []:
+def _iter_quiz_hierarchy(course_node: dict[str, Any]) -> Iterable[dict[str, Any]]:
+    """Yield quiz items together with their crawl indices at each level."""
+    for module_index, module in enumerate(course_node.get('modules') or []):
         if not isinstance(module, dict):
             continue
-        for lesson in module.get('lessons') or []:
+        for lesson_index, lesson in enumerate(module.get('lessons') or []):
             if not isinstance(lesson, dict):
                 continue
-            for item in lesson.get('items') or []:
+            for item_index, item in enumerate(lesson.get('items') or []):
                 if isinstance(item, dict) and item.get('type') == 'Quiz':
-                    yield item
+                    yield {
+                        'module_index': module_index,
+                        'module_slug': str(module.get('slug') or ''),
+                        'lesson_index': lesson_index,
+                        'lesson_slug': str(lesson.get('slug') or ''),
+                        'item_index': item_index,
+                        'item': item,
+                    }
 
 
-def find_quiz_html(course_dir: Path, item_slug: str) -> Path | None:
-    """Locate the downloaded HTML page for a quiz item by its shortened slug folder."""
+def _iter_quiz_items(course_node: dict[str, Any]) -> Iterable[dict[str, Any]]:
+    for entry in _iter_quiz_hierarchy(course_node):
+        yield entry['item']
+
+
+def _quiz_html_in_dir(item_dir: Path | None, item_slug: str) -> Path | None:
+    if item_dir is None:
+        return None
+    try:
+        html_files = sorted(
+            name
+            for name in os.listdir(item_dir)
+            if re.match(r'^\d+@.*\.html$', name, re.IGNORECASE)
+        )
+    except OSError:
+        return None
+    if not html_files:
+        return None
+    preferred = '01@%s.html' % _slug40(item_slug)
+    if preferred in html_files:
+        return item_dir / preferred
+    return item_dir / html_files[0]
+
+
+def find_quiz_html(
+    course_dir: Path,
+    item_slug: str,
+    *,
+    module_index: int | None = None,
+    module_slug: str = '',
+    lesson_index: int | None = None,
+    lesson_slug: str = '',
+    item_index: int | None = None,
+) -> Path | None:
+    """Locate the downloaded HTML page for a quiz item.
+
+    When crawl indices are supplied the path is resolved hierarchically under
+    this course directory (``module/lesson/item``), so repeated quiz slugs in
+    different lessons stay distinct. Without indices it falls back to a
+    course-wide slug search for standalone callers.
+    """
+    if module_index is not None and lesson_index is not None and item_index is not None:
+        module_dir = _numbered_dir(course_dir, module_index, module_slug)
+        if module_dir is None:
+            return None
+        lesson_dir = _numbered_dir(module_dir, lesson_index, lesson_slug)
+        if lesson_dir is None:
+            return None
+        item_dir = _numbered_dir(lesson_dir, item_index, item_slug)
+        return _quiz_html_in_dir(item_dir, item_slug)
+
     short = _slug40(item_slug)
     if not short:
         return None
@@ -1145,13 +1235,19 @@ def enrich_archive(
 
     emit = log or (lambda message: logging.info(message))
     try:
-        for course_slug, course_node in _iter_course_nodes(crawl):
+        for course_index, (course_slug, course_node) in enumerate(_iter_course_nodes(crawl)):
             course_id = str(course_node.get('id') or '')
-            course_dir = _find_course_dir(target, course_slug, is_spec)
+            if is_spec:
+                course_dir = _numbered_dir(target, course_index, course_slug) or _find_course_dir(
+                    target, course_slug, is_spec
+                )
+            else:
+                course_dir = target
             if course_dir is None:
                 emit('[quiz-feedback] course directory missing for %s' % course_slug)
                 continue
-            for item in _iter_quiz_items(course_node):
+            for entry_ctx in _iter_quiz_hierarchy(course_node):
+                item = entry_ctx['item']
                 summary['quizzes_found'] += 1
                 item_id = str(item.get('id') or '')
                 item_slug = str(item.get('slug') or '')
@@ -1160,6 +1256,11 @@ def enrich_archive(
                     'course_slug': course_slug,
                     'item_id': item_id,
                     'item_slug': item_slug,
+                    'module_index': entry_ctx['module_index'],
+                    'module_slug': entry_ctx['module_slug'],
+                    'lesson_index': entry_ctx['lesson_index'],
+                    'lesson_slug': entry_ctx['lesson_slug'],
+                    'item_index': entry_ctx['item_index'],
                     'quiz_html': '',
                     'sidecar': '',
                     'action': '',
@@ -1167,7 +1268,15 @@ def enrich_archive(
                     'verified_questions': 0,
                     'total_questions': 0,
                 }
-                html_path = find_quiz_html(course_dir, item_slug)
+                html_path = find_quiz_html(
+                    course_dir,
+                    item_slug,
+                    module_index=entry_ctx['module_index'],
+                    module_slug=entry_ctx['module_slug'],
+                    lesson_index=entry_ctx['lesson_index'],
+                    lesson_slug=entry_ctx['lesson_slug'],
+                    item_index=entry_ctx['item_index'],
+                )
                 if html_path is None:
                     entry['action'] = 'missing_html'
                     summary['missing_html'] += 1

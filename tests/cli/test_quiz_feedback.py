@@ -296,6 +296,147 @@ class EnrichmentTests(unittest.TestCase):
             found = qf.find_quiz_html(course, long_slug)
             self.assertEqual(found, html_path)
 
+    def test_duplicate_quiz_slugs_in_different_lessons_get_distinct_sidecars(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            course = root / 'dup-course'
+            cache = course / '.cache'
+            cache.mkdir(parents=True)
+            crawl = {
+                'type': 'Course',
+                'id': 'course-dup',
+                'slug': 'dup-course',
+                'modules': [
+                    {
+                        'slug': 'module-one',
+                        'lessons': [
+                            {
+                                'slug': 'lesson-a',
+                                'items': [
+                                    {'type': 'Lecture', 'id': 'lec-1', 'slug': 'lecture-one'},
+                                    {
+                                        'type': 'Quiz',
+                                        'id': 'quiz-a',
+                                        'slug': 'case-study-quiz',
+                                        'contentType': 'gradedAssignment',
+                                    },
+                                ],
+                            },
+                            {
+                                'slug': 'lesson-b',
+                                'items': [
+                                    {
+                                        'type': 'Quiz',
+                                        'id': 'quiz-b',
+                                        'slug': 'case-study-quiz',
+                                        'contentType': 'gradedAssignment',
+                                    }
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        'slug': 'module-two',
+                        'lessons': [
+                            {
+                                'slug': 'lesson-a',
+                                'items': [
+                                    {
+                                        'type': 'Quiz',
+                                        'id': 'quiz-c',
+                                        'slug': 'case-study-quiz',
+                                        'contentType': 'gradedAssignment',
+                                    },
+                                    {
+                                        'type': 'Quiz',
+                                        'id': 'quiz-d',
+                                        'slug': 'case-study-quiz',
+                                        'contentType': 'gradedAssignment',
+                                    },
+                                ],
+                            }
+                        ],
+                    },
+                ],
+            }
+            (cache / 'crawl.json').write_text(json.dumps(crawl), encoding='utf-8')
+            html_paths = {
+                'quiz-a': course / '01@module-one' / '01@lesson-a' / '02@case-study-quiz' / '01@case-study-quiz.html',
+                'quiz-b': course / '01@module-one' / '02@lesson-b' / '01@case-study-quiz' / '01@case-study-quiz.html',
+                'quiz-c': course / '02@module-two' / '01@lesson-a' / '01@case-study-quiz' / '01@case-study-quiz.html',
+                'quiz-d': course / '02@module-two' / '01@lesson-a' / '02@case-study-quiz' / '01@case-study-quiz.html',
+            }
+            for html_path in html_paths.values():
+                html_path.parent.mkdir(parents=True)
+                html_path.write_text('<html></html>', encoding='utf-8')
+
+            def fake_fetch(course_id, item_id, item, item_slug):
+                return qf.normalize_feedback(course_id, item_id, _state([_single_part()]))
+
+            report = qf.enrich_archive(root, 'dup-course', fetch=fake_fetch, log=lambda *_: None)
+            self.assertEqual(report['summary']['quizzes_found'], 4)
+            self.assertEqual(report['summary']['enriched'], 4)
+            self.assertEqual(report['summary']['missing_html'], 0)
+            self.assertEqual(len(report['items']), 4)
+            for entry in report['items']:
+                item_id = entry['item_id']
+                expected_html = html_paths[item_id]
+                self.assertEqual(course / entry['quiz_html'], expected_html)
+                expected_sidecar = qf.feedback_path_for_html(expected_html)
+                self.assertEqual(course / entry['sidecar'], expected_sidecar)
+                document = qf.load_feedback_document(expected_sidecar)
+                self.assertEqual(document['item_id'], item_id)
+            self.assertEqual(
+                len(list(course.rglob('*.quiz-feedback.json'))),
+                4,
+            )
+
+    def test_quiz_slug_collision_within_one_lesson_uses_item_index(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            course = root / 'long-course'
+            cache = course / '.cache'
+            cache.mkdir(parents=True)
+            first_slug = 'practice-quiz-shared-prefix-that-is-truncated-one'
+            second_slug = 'practice-quiz-shared-prefix-that-is-truncated-two'
+            self.assertEqual(first_slug[:40], second_slug[:40])
+            crawl = {
+                'type': 'Course',
+                'id': 'course-long',
+                'slug': 'long-course',
+                'modules': [
+                    {
+                        'slug': 'module-one',
+                        'lessons': [
+                            {
+                                'slug': 'lesson-a',
+                                'items': [
+                                    {'type': 'Quiz', 'id': 'quiz-one', 'slug': first_slug},
+                                    {'type': 'Quiz', 'id': 'quiz-two', 'slug': second_slug},
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+            (cache / 'crawl.json').write_text(json.dumps(crawl), encoding='utf-8')
+            first_html = course / '01@module-one' / '01@lesson-a' / ('01@' + first_slug[:40]) / ('01@' + first_slug[:40] + '.html')
+            second_html = course / '01@module-one' / '01@lesson-a' / ('02@' + second_slug[:40]) / ('01@' + second_slug[:40] + '.html')
+            for html_path in (first_html, second_html):
+                html_path.parent.mkdir(parents=True)
+                html_path.write_text('<html></html>', encoding='utf-8')
+
+            def fake_fetch(course_id, item_id, item, item_slug):
+                return qf.normalize_feedback(course_id, item_id, _state([_single_part()]))
+
+            report = qf.enrich_archive(root, 'long-course', fetch=fake_fetch, log=lambda *_: None)
+            self.assertEqual(report['summary']['enriched'], 2)
+            by_id = {entry['item_id']: course / entry['sidecar'] for entry in report['items']}
+            self.assertEqual(by_id['quiz-one'], qf.feedback_path_for_html(first_html))
+            self.assertEqual(by_id['quiz-two'], qf.feedback_path_for_html(second_html))
+            self.assertEqual(qf.load_feedback_document(by_id['quiz-one'])['item_id'], 'quiz-one')
+            self.assertEqual(qf.load_feedback_document(by_id['quiz-two'])['item_id'], 'quiz-two')
+
     def test_enrichment_writes_sidecar_and_report_without_touching_assets(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
