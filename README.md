@@ -152,18 +152,25 @@ Configuration values are described in [Configuration](#configuration).
 ### Connecting your Coursera account
 
 The platform needs an authorized Coursera session to list your enrollments and download
-courses you can access.
+courses you can access. Offline learning never requires a Coursera connection.
 
-- **In Docker or on a server (supported path):** sign in to coursera.org in your own browser,
-  then open **Settings → Advanced** in the platform, paste the contents of a Netscape cookies
-  file (or the `CAUTH` cookie value) and click **Save cookies file**. Cookie contents are
-  never displayed, logged or returned by the API.
-- **Desktop installation with Playwright:** the optional interactive browser login
-  (**Login to Coursera**) requires the desktop requirements installed into the backend
-  interpreter (`pip install -r src/backend/requirements-desktop.txt`) and Microsoft Edge (the
-  default `msedge` channel). If Edge is not installed, also run
-  `playwright install chromium`; Playwright is not installed in the Docker image, so the
-  interactive window is not available inside the container.
+- **In Docker or on a headless server (supported path):** Playwright and interactive browser
+  sign-in are intentionally omitted from the Docker image (and a headless Linux container
+  cannot open a browser window on your desktop). Open `/login` — the app automatically detects
+  headless/Docker mode (`interactive_login_available: false`), hides the browser-login button,
+  and shows an **Import & verify cookies** form. Sign in to coursera.org in your own browser,
+  export cookies in Netscape `cookies.txt` format (or copy the `CAUTH=...` cookie header), then
+  either upload the file or paste it and click **Import & verify cookies**. The form clears on
+  submit and validates immediately against Coursera. You can also import cookies via
+  **Settings**, via `POST /api/coursera/cookies` (`{"content": "..."}`), or by replacing the
+  mounted `<data>/app/CourseraCookies.txt` file directly. Cookie contents are never displayed,
+  logged or returned by the API.
+- **Desktop installation with Playwright:** the interactive browser login (**Login to
+  Coursera** / **Reconnect to Coursera**) requires the desktop requirements installed into the
+  backend interpreter (`pip install -r src/backend/requirements-desktop.txt`) and Microsoft
+  Edge (the default `msedge` channel). If Edge is not installed, also run
+  `playwright install chromium`. Manual cookie import remains available under **Or import
+  Coursera cookies manually** on `/login` and in **Settings → Advanced**.
 
 Session cookies last roughly two weeks. When downloads fail with an authentication error,
 refresh the session the same way. You must already be enrolled in a course to download it;
@@ -322,7 +329,8 @@ images that are not yet on disk. There is no telemetry or other outbound traffic
 |---|---|
 | `docker compose up` says port is already allocated | Change `PLATFORM_PORT` in `.env` and run `docker compose up -d`. |
 | Web UI shows "Backend offline" | `docker compose logs -f` and `curl http://localhost:8484/api/health`; wait for the healthcheck to pass after first start. |
-| Downloads fail with an authentication error | The Coursera session expired or is missing. Re-import cookies under **Settings → Advanced** (or use the Playwright login on a desktop install). |
+| Downloads fail with an authentication error | The Coursera session expired or is missing. On Docker/headless servers, open `/login` and use **Import & verify cookies** (or `POST /api/coursera/cookies` / replace `<data>/app/CourseraCookies.txt`). On desktop, use **Reconnect to Coursera**. |
+| Docker login cannot open a browser / earlier builds said "Playwright is not installed" | Expected in headless Docker: the server image intentionally excludes Playwright because a Linux container cannot open a browser window on your desktop. On current builds `/login` automatically switches to the cookie file-upload / paste importer (`interactive_login_available: false`). If you still see the old Playwright button, hard-refresh the browser and make sure you rebuilt the latest image (`docker compose up -d --build`). |
 | Desktop reconnect says "Playwright is not installed" | Stop the app and install `src\backend\requirements-desktop.txt` into the launcher's Python (`OFFLINE_PLATFORM_PYTHON` or the `00-Ian-AI` env); restart the launcher. If Microsoft Edge is not installed, also run `python -m playwright install chromium` in that interpreter. See [docs/deployment/setup.md](docs/deployment/setup.md). |
 | A download fails on a single item | Open the job log or `<archive>/<slug>/.cache/main.log`; external links in reading supplements can fail permanently, and the downloader reports the URL. Re-run with `--sync-missing` to retry only missing resources. |
 | Quizzes missing | The archive was originally downloaded without `--quiz`. Run a missing-resource sync for that course from its page or with `--quiz --sync-missing`. |
