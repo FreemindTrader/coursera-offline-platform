@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77", "wheel"]
+requires = ["setuptools>=84.2.1", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -34,21 +34,21 @@ classifiers = [
     "Topic :: Education",
 ]
 dependencies = [
-    "beautifulsoup4>=4.13.4",
+    "beautifulsoup4>=4.15.0",
     "Jinja2>=3.1.6",
-    "lxml>=6.0.0",
-    "requests>=2.32.4",
-    "tqdm>=4.67.1",
+    "lxml>=6.2.1",
+    "requests>=2.34.2",
+    "tqdm>=4.70.2",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pre-commit>=3.7.0",
-    "black>=24.8.0",
+    "pre-commit>=4.6.2",
+    "black>=26.10.1",
 ]
 deploy = [
     "build",
-    "cryptography>=42.0.0",
+    "cryptography>=51.0.1",
     "Nuitka",
     "setuptools",
     "twine",
