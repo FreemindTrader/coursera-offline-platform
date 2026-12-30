@@ -24,6 +24,7 @@ class AuthStatusOut(CourseraSessionOut):
     login_error: str | None = None
     validated_at: str | None = None
     expires_at: float | None = None
+    interactive_login_available: bool = True
 
 
 @router.post('/login', response_model=AuthStatusOut)
@@ -83,6 +84,7 @@ def _status_response(validate: bool) -> AuthStatusOut:
             'login_in_progress': login['login_in_progress'],
             'phase': login['phase'],
             'login_error': login['error'] if login['phase'] == 'failed' else None,
+            'interactive_login_available': auth_manager.interactive_login_available(),
         }
     return AuthStatusOut(
         cookies_path=status['cookies_path'],
@@ -95,4 +97,5 @@ def _status_response(validate: bool) -> AuthStatusOut:
         login_error=status.get('login_error'),
         validated_at=status.get('validated_at'),
         expires_at=status.get('expires_at'),
+        interactive_login_available=status.get('interactive_login_available', True),
     )

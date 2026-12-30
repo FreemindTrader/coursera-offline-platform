@@ -55,6 +55,7 @@ def import_cookies(payload: CourseraCookiesIn, db: Session = Depends(get_db)) ->
     from ..services import auth_manager
 
     auth_manager.clear_status_cache()
+    auth_manager.reset_login_state()
     # Deliberately no live validation here (no network on import); the UI verifies via
     # GET /api/coursera/session or /api/auth/status.
     path = service.cookies_path_for(settings)

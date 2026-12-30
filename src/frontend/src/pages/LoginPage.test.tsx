@@ -11,11 +11,13 @@ vi.mock('../api', async (importOriginal) => {
     ...actual,
     cancelLogin: vi.fn(),
     fetchAuthStatus: vi.fn(),
+    importCourseraCookies: vi.fn(),
     startLogin: vi.fn(),
   };
 });
 
 const fetchAuthStatus = vi.mocked(api.fetchAuthStatus);
+const importCourseraCookies = vi.mocked(api.importCourseraCookies);
 const startLogin = vi.mocked(api.startLogin);
 
 const failedLogin: api.AuthStatus = {
@@ -30,6 +32,7 @@ const failedLogin: api.AuthStatus = {
     "Playwright is not installed: No module named 'playwright'. Install the desktop login dependencies into the backend Python interpreter: \"python.exe\" -m pip install -r src/backend/requirements-desktop.txt",
   validated_at: '2026-12-13T18:52:19Z',
   expires_at: null,
+  interactive_login_available: true,
 };
 
 function renderPage() {
@@ -67,5 +70,48 @@ describe('LoginPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(startLogin).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows cookie import instead of the Playwright button on headless/Docker servers', async () => {
+    fetchAuthStatus.mockResolvedValue({
+      ...failedLogin,
+      interactive_login_available: false,
+    });
+    renderPage();
+
+    expect(await screen.findByText(/headless\/Docker server/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import & verify cookies' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reconnect to Coursera' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Playwright is not installed/)).not.toBeInTheDocument();
+  });
+
+  it('imports cookies, clears the input, and re-validates on headless/Docker servers', async () => {
+    fetchAuthStatus
+      .mockResolvedValueOnce({ ...failedLogin, interactive_login_available: false, phase: 'idle', login_error: null })
+      .mockResolvedValueOnce({
+        ...failedLogin,
+        interactive_login_available: false,
+        phase: 'idle',
+        login_error: null,
+        authenticated: false,
+        error: 'The Coursera session cookie is invalid or expired.',
+      });
+    importCourseraCookies.mockResolvedValue({
+      cookies_path: '/data/app/CourseraCookies.txt',
+      cookies_exists: true,
+      authenticated: false,
+      user_id: null,
+      error: null,
+    });
+    renderPage();
+
+    await screen.findByText(/headless\/Docker server/i);
+    const textarea = screen.getByLabelText(/Or paste Netscape cookies\.txt/i);
+    fireEvent.change(textarea, { target: { value: 'CAUTH=test-cookie' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import & verify cookies' }));
+
+    await waitFor(() => expect(importCourseraCookies).toHaveBeenCalledWith('CAUTH=test-cookie'));
+    await waitFor(() => expect(textarea).toHaveValue(''));
+    expect(await screen.findByText('Imported session is not valid')).toBeInTheDocument();
   });
 });

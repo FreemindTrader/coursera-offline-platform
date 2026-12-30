@@ -345,8 +345,36 @@ class AuthRoutesTests(unittest.TestCase):
         body = response.json()
         self.assertTrue(body['authenticated'])
         self.assertEqual(body['user_id'], 'u9')
+        self.assertIn('interactive_login_available', body)
         # cookie value must never be echoed
         self.assertNotIn('CAUTH=x', response.text)
+
+    def test_interactive_login_availability_checks_playwright_and_display(self):
+        with mock.patch('importlib.util.find_spec', return_value=None):
+            self.assertFalse(auth_manager.interactive_login_available())
+        with mock.patch('importlib.util.find_spec', return_value=object()), mock.patch.object(
+            sys, 'platform', 'linux'
+        ), mock.patch.dict('os.environ', {}, clear=True):
+            self.assertFalse(auth_manager.interactive_login_available())
+        with mock.patch('importlib.util.find_spec', return_value=object()), mock.patch.object(
+            sys, 'platform', 'linux'
+        ), mock.patch.dict('os.environ', {'DISPLAY': ':0'}, clear=True):
+            self.assertTrue(auth_manager.interactive_login_available())
+        with mock.patch('importlib.util.find_spec', return_value=object()), mock.patch.object(
+            sys, 'platform', 'win32'
+        ), mock.patch.dict('os.environ', {}, clear=True):
+            self.assertTrue(auth_manager.interactive_login_available())
+
+    def test_import_cookies_resets_stale_failed_login_state(self):
+        self._set_cookies_path()
+        with auth_manager._lock:
+            auth_manager._login.update({'phase': 'failed', 'error': 'Playwright is not installed'})
+        response = self.client.post('/api/coursera/cookies', json={'content': 'CAUTH=imported'})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('imported', response.text)
+        status = auth_manager.login_status()
+        self.assertEqual(status['phase'], 'idle')
+        self.assertIsNone(status['error'])
 
 
 class ProgramsEndpointTests(unittest.TestCase):

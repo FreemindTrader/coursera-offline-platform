@@ -16,6 +16,7 @@ file and metadata live inside the git-ignored data directory.
 from __future__ import annotations
 
 import datetime as dt
+import importlib.util
 import json
 import os
 import shutil
@@ -86,6 +87,31 @@ def clear_status_cache() -> None:
     with _lock:
         _status_cache.clear()
         _status_cache.update({'signature': None, 'validated_at': 0.0, 'status': None})
+
+
+def reset_login_state() -> None:
+    """Clear a stale failed/cancelled login state (e.g. after manual cookie import)."""
+    with _lock:
+        if _login['phase'] in {'opening', 'waiting', 'verifying'}:
+            return
+        _login.update({
+            'phase': 'idle',
+            'error': None,
+            'started_at': None,
+            'finished_at': None,
+            'cancel_requested': False,
+        })
+
+
+def interactive_login_available() -> bool:
+    """Return True when this runtime can open an interactive login browser window."""
+    if importlib.util.find_spec('playwright') is None:
+        return False
+    if sys.platform.startswith('linux') and not (
+        os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')
+    ):
+        return False
+    return True
 
 
 def _prime_status_cache(cookies_path: str, user_id: str | None) -> None:
@@ -398,6 +424,7 @@ def stored_session_status(settings: dict[str, str], data_dir: Path, validate: bo
         'user_id': (metadata or {}).get('user_id'),
         'validated_at': (metadata or {}).get('validated_at'),
         'expires_at': (metadata or {}).get('expires_at'),
+        'interactive_login_available': interactive_login_available(),
         'error': None,
         **login_status(),
     }

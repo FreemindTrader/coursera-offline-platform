@@ -465,6 +465,7 @@ export type AuthStatus = {
   login_error: string | null;
   validated_at: string | null;
   expires_at: number | null;
+  interactive_login_available?: boolean;
 };
 
 export function fetchAuthStatus(validate = true): Promise<AuthStatus> {

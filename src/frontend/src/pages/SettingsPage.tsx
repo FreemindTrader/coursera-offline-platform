@@ -189,7 +189,13 @@ export function SettingsPage() {
             ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
               <button className="btn-primary" onClick={() => navigate('/login')} disabled={session.data.login_in_progress}>
-                {session.data.cookies_exists && !session.data.authenticated ? 'Reconnect to Coursera' : session.data.authenticated ? 'Login again (switch account)' : 'Login to Coursera'}
+                {session.data.interactive_login_available === false
+                  ? 'Import cookies to reconnect'
+                  : session.data.cookies_exists && !session.data.authenticated
+                    ? 'Reconnect to Coursera'
+                    : session.data.authenticated
+                      ? 'Login again (switch account)'
+                      : 'Login to Coursera'}
               </button>
               {session.data.authenticated ? (
                 <button className="btn-secondary" onClick={() => logout.mutate()} disabled={logout.isPending}>
@@ -214,9 +220,11 @@ export function SettingsPage() {
         )}
         {logout.isError ? <ErrorPanel error={logout.error} /> : null}
 
-        <details className="mt-2">
+        <details className="mt-2" open={session.data?.interactive_login_available === false}>
           <summary className="cursor-pointer text-xs font-medium text-slate-500">
-            Advanced: import a cookies file manually (not required with interactive login)
+            {session.data?.interactive_login_available === false
+              ? 'Import Coursera cookies (required on headless/Docker server)'
+              : 'Advanced: import a cookies file manually (not required with interactive login)'}
           </summary>
           <div className="mt-2">
             <textarea
