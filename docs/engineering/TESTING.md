@@ -153,3 +153,16 @@ Coursera credentials, cookies or stored sessions were accessed.
 | Clean-venv missing-browser path (`OFFLINE_PLATFORM_AUTH_BROWSER=""` + empty browsers path) | `Could not launch a Coursera login browser`, interpreter path and `playwright install chromium` present, `SMOKE_ERROR_PATH_OK`, exit 0 |
 | `git diff --check` | exit 0 |
 | Interactive Coursera sign-in and MFA in the GUI | NOT TESTED — deliberately not exercised (no real credentials/cookies/sessions accessed); covered only by fakes and a `data:` smoke page |
+
+### Delivery verification (2026-12-30, owner directive ADR-0057)
+
+| Check | Result |
+|---|---|
+| `git push origin HEAD:main` | `f4da31a..3b15fcc  HEAD -> main`; `origin/main` = `3b15fcc5f38c70938623adc9e83b6e4b481313aa` |
+| DGNAS backup | `platform-20261230-144949.db` `integrity_check=ok` with row counts equal to production; `src-pre-3b15fcc-20261230-144949.tar.gz` |
+| DGNAS rebuild | `docker compose -f docker/docker-compose.yml up -d --build` exit 0; image `sha256:1054e7b403d9af463013e6004092970ad8f1a4a3f0614635d244e0c754a73a63` |
+| DGNAS health | container `Up (healthy)`; `/api/health` → `status=ok`, `version=1.2.0`, `database=true`, `library_root_exists=true`, `courses=154`, `lessons=9543` |
+| Served SPA | `GET /` references `assets/index-CcTXy3Vm.js` (HTTP 200); bundle contains "Could not sign in to Coursera" |
+| Database counts | unchanged vs pre-deploy backup (courses 154, modules 747, lessons 9543, quizzes 506, quiz_questions 2894, quiz_attempts 3, lesson_progress 59, course_state 7) |
+| Other DGNAS containers | unchanged and healthy/running (jupyterlab, jellyfin, 2fauth, homepage, openclaw, syncthing, deepseek-free-api, ddns-go) |
+| Rollback | `src.prev-ffdc45c-20261230` retained; DB backup retained; rollback steps in TASK-STATE |

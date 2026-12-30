@@ -2084,7 +2084,8 @@ Task: Diagnose, fix and test the Coursera Offline Platform desktop reconnect fai
   this content" / "Playwright is not installed: No module named 'playwright'")
 Repository: FreemindTrader/coursera-offline-platform
 Branch: t3/e95f264c (isolated T3 worktree; base f4da31a)
-Commit: uncommitted changes in the isolated worktree (no commit, push or deploy performed)
+Commit: 3b15fcc5f38c70938623adc9e83b6e4b481313aa (fix; pushed to origin/main 2026-12-30);
+  DGNAS deployed and verified; follow-up docs commit on top records the delivery
 Applicable SOP: SOP-000, SOP-002 v2.0, SOP-003 v2.0, SOP-005 v2.0, SOP-401 v2.0, SOP-402 v2.1, CB-STD-001
 Files changed: src/backend/app/services/auth_manager.py (sys import, _playwright_missing_message,
   _launch_persistent_context with Edge then bundled-Chromium fallback and actionable launch
@@ -2122,8 +2123,8 @@ Known limitations: real-account login/MFA not exercised; existing desktop instal
   the defect reproduces on runtimes lacking the package, not on that interpreter.
 Knowledge updated: docs/engineering/{KNOWN-ISSUES,DECISIONS,TESTING,TASK-STATE}.md;
   docs/deployment/setup.md; docs/development/platform-known-issues.md; README.md; CONTRIBUTING.md
-Final status: TEST VERIFIED (local + clean-venv browser launch); not committed, pushed,
-  deployed or published.
+Final status: PRODUCTION VERIFIED (local tests + clean-venv browser launch + pushed to
+  origin/main + DGNAS deployment healthy and serving the new SPA bundle).
 ```
 
 SOP-401 note: `RESULT` — reconnect failure root cause confirmed and fixed; desktop requirements
@@ -2132,5 +2133,37 @@ backend 173 tests OK (skipped=1), frontend 73 tests OK, clean-venv Edge launch v
 `REMAINING` — a real-account Coursera sign-in/MFA was not exercised (no credentials/sessions
 accessed); existing installations need the one-time pip install. `NEXT` — user runs the
 recovery command above in the 00-Ian-AI env, restarts the launcher and clicks Reconnect.
-`APPROVAL` — none for local verification; commit/push/deploy were not performed and would
-need owner authorization.
+`APPROVAL` — none required: the owner's standing directive of 2026-12-30 (AiCompanyV5
+ADR-0057 / SOP-027) authorizes commit, push to FreemindTrader GitHub and DGNAS deployment for
+verified Coursera Offline Platform bug fixes.
+
+## 2026-12-30 — Delivery: commit, push and DGNAS deployment (owner directive, ADR-0057)
+
+Owner directive: for bug fixes in this project, once the fix is verified, commit it, push to
+FreemindTrader GitHub and deploy to DGNAS for owner acceptance testing. Recorded in AiCompanyV5
+`ADR/ADR-0057.md` and `SOP/CodeBuddy/SOP-027-Coursera-Bugfix-Delivery.md`.
+
+- **Commit/push:** `3b15fcc5f38c70938623adc9e83b6e4b481313aa` on `main` (fast-forward from
+  `f4da31a`), pushed to `https://github.com/FreemindTrader/coursera-offline-platform.git`;
+  remote `origin/main` verified equal to `3b15fcc`.
+- **DGNAS backup:** `appdata/backups/platform-20261230-144949.db` (sqlite3 `.backup`,
+  `integrity_check=ok`, row counts equal to production) and
+  `appdata/backups/src-pre-3b15fcc-20261230-144949.tar.gz`.
+- **DGNAS source swap:** tarball from `git archive HEAD` extracted to `src.new-3b15fcc`, old
+  `src` moved to `src.prev-ffdc45c-20261230`, new tree moved to `src`; sanity checks passed
+  (`auth_manager.py`, `requirements-desktop.txt`, `LoginPage.tsx` title, launcher preflight).
+- **DGNAS rebuild:** `docker compose -f docker/docker-compose.yml up -d --build` exit 0
+  (`deploy-20261230/build.log`); new image
+  `sha256:1054e7b403d9af463013e6004092970ad8f1a4a3f0614635d244e0c754a73a63`.
+- **DGNAS verification:** container `Up (healthy)`; `/api/health` →
+  `{"status":"ok","version":"1.2.0","database":true,"library_root":"/data/library",
+  "library_root_exists":true,"courses":154,"lessons":9543}`; served SPA references
+  `assets/index-CcTXy3Vm.js` (HTTP 200) and that bundle contains
+  "Could not sign in to Coursera"; DB counts unchanged (courses 154, modules 747, lessons
+  9543, quizzes 506, quiz_questions 2894, quiz_attempts 3, lesson_progress 59,
+  course_state 7); logs show clean startup; all other DGNAS containers untouched.
+- **Rollback:** restore `src.prev-ffdc45c-20261230` (rename current `src` aside, rename prev
+  to `src`) and rebuild; restore the DB backup if data changed.
+- **Not verified:** interactive Coursera sign-in/MFA with a real account (owner acceptance
+  step); the desktop fix still needs the one-time recovery command in the launcher's Python
+  environment (see `docs/deployment/setup.md`).
