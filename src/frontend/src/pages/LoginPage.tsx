@@ -130,7 +130,11 @@ export function LoginPage() {
 
         {phase === 'failed' && error ? (
           <div className="mt-4">
-            <ErrorPanel error={new Error(error)} retry={() => login.mutate()} />
+            <ErrorPanel
+              error={new Error(error)}
+              retry={() => login.mutate()}
+              title="Could not sign in to Coursera"
+            />
           </div>
         ) : null}
 

@@ -159,9 +159,11 @@ courses you can access.
   file (or the `CAUTH` cookie value) and click **Save cookies file**. Cookie contents are
   never displayed, logged or returned by the API.
 - **Desktop installation with Playwright:** the optional interactive browser login
-  (**Login to Coursera**) requires `playwright` and a desktop browser
-  (`pip install playwright && playwright install chromium`). Playwright is not installed in the
-  Docker image, so the interactive window is not available inside the container.
+  (**Login to Coursera**) requires the desktop requirements installed into the backend
+  interpreter (`pip install -r src/backend/requirements-desktop.txt`) and Microsoft Edge (the
+  default `msedge` channel). If Edge is not installed, also run
+  `playwright install chromium`; Playwright is not installed in the Docker image, so the
+  interactive window is not available inside the container.
 
 Session cookies last roughly two weeks. When downloads fail with an authentication error,
 refresh the session the same way. You must already be enrolled in a course to download it;
@@ -200,7 +202,7 @@ Python 3.10+ (3.12 recommended) and Node.js 18+:
 git clone https://github.com/FreemindTrader/coursera-offline-platform.git
 cd coursera-offline-platform
 pip install -e .
-pip install -r src/backend/requirements.txt
+pip install -r src/backend/requirements-desktop.txt
 
 cd src/frontend && npm ci && npm run build && cd ../..
 python -m uvicorn app.main:app --app-dir src/backend --host 127.0.0.1 --port 8000
@@ -321,6 +323,7 @@ images that are not yet on disk. There is no telemetry or other outbound traffic
 | `docker compose up` says port is already allocated | Change `PLATFORM_PORT` in `.env` and run `docker compose up -d`. |
 | Web UI shows "Backend offline" | `docker compose logs -f` and `curl http://localhost:8484/api/health`; wait for the healthcheck to pass after first start. |
 | Downloads fail with an authentication error | The Coursera session expired or is missing. Re-import cookies under **Settings → Advanced** (or use the Playwright login on a desktop install). |
+| Desktop reconnect says "Playwright is not installed" | Stop the app and install `src\backend\requirements-desktop.txt` into the launcher's Python (`OFFLINE_PLATFORM_PYTHON` or the `00-Ian-AI` env); restart the launcher. If Microsoft Edge is not installed, also run `python -m playwright install chromium` in that interpreter. See [docs/deployment/setup.md](docs/deployment/setup.md). |
 | A download fails on a single item | Open the job log or `<archive>/<slug>/.cache/main.log`; external links in reading supplements can fail permanently, and the downloader reports the URL. Re-run with `--sync-missing` to retry only missing resources. |
 | Quizzes missing | The archive was originally downloaded without `--quiz`. Run a missing-resource sync for that course from its page or with `--quiz --sync-missing`. |
 | Notebook lab will not launch | Check that `docker-compose.labs.yml` is running, `./data/app/labs-token` matches `LABS_TOKEN`, `OFFLINE_PLATFORM_LABS_URL` is reachable from the browser, and `POST /api/library/rescan` was run after notebooks were added. |

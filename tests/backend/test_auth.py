@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
+import types
 import unittest
 from http.cookiejar import MozillaCookieJar
 from pathlib import Path
@@ -157,6 +159,117 @@ class SessionStorageTests(unittest.TestCase):
         self.assertFalse(self.path.exists())
         self.assertFalse(auth_manager.session_metadata_path(self.data_dir).exists())
         self.assertFalse(profile.exists())
+
+
+class _FakePage:
+    def __init__(self):
+        self.url = None
+
+    def goto(self, url, **kwargs):
+        self.url = url
+
+
+class _FakeContext:
+    def __init__(self, cookies):
+        self.pages = [_FakePage()]
+        self._cookies = cookies
+        self.closed = False
+
+    def cookies(self):
+        return self._cookies
+
+    def close(self):
+        self.closed = True
+
+
+class _FakeSyncPlaywright:
+    def __init__(self, chromium):
+        self._playwright = types.SimpleNamespace(chromium=chromium)
+
+    def __enter__(self):
+        return self._playwright
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _fake_playwright_modules(sync_playwright):
+    sync_api = types.ModuleType('playwright.sync_api')
+    sync_api.sync_playwright = sync_playwright
+    playwright = types.ModuleType('playwright')
+    playwright.sync_api = sync_api
+    return {'playwright': playwright, 'playwright.sync_api': sync_api}
+
+
+class LoginFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.data_dir = Path(tempfile.mkdtemp(prefix='auth-login-'))
+        self.cookies_path = self.data_dir / 'cookies.txt'
+        with auth_manager._lock:
+            auth_manager._login.update({
+                'phase': 'idle', 'error': None, 'started_at': None,
+                'finished_at': None, 'cancel_requested': False,
+            })
+        auth_manager.clear_status_cache()
+
+    def test_missing_playwright_reports_actionable_install_command(self):
+        with mock.patch.dict(sys.modules, {'playwright': None, 'playwright.sync_api': None}):
+            auth_manager._run_login(self.data_dir, str(self.cookies_path))
+        status = auth_manager.login_status()
+        self.assertEqual(status['phase'], 'failed')
+        self.assertIn('Playwright is not installed', status['error'])
+        self.assertIn('requirements-desktop.txt', status['error'])
+        self.assertIn(sys.executable, status['error'])
+        self.assertFalse(self.cookies_path.exists())
+
+    def test_unavailable_login_browser_reports_provisioning_hint(self):
+        class FailingChromium:
+            def launch_persistent_context(self, **kwargs):
+                raise RuntimeError('Executable doesn\'t exist')
+
+        def sync_playwright():
+            return _FakeSyncPlaywright(FailingChromium())
+
+        with mock.patch.object(auth_manager, 'LOGIN_BROWSER_CHANNEL', 'msedge'), mock.patch.dict(
+            sys.modules, _fake_playwright_modules(sync_playwright)
+        ):
+            auth_manager._run_login(self.data_dir, str(self.cookies_path))
+        status = auth_manager.login_status()
+        self.assertEqual(status['phase'], 'failed')
+        self.assertIn('Could not launch a Coursera login browser', status['error'])
+        self.assertIn('playwright install chromium', status['error'])
+        self.assertIn(sys.executable, status['error'])
+
+    def test_login_falls_back_to_bundled_chromium_and_captures_session(self):
+        class FallbackChromium:
+            def __init__(self):
+                self.attempts = []
+                self.context = None
+
+            def launch_persistent_context(self, **kwargs):
+                self.attempts.append(kwargs)
+                if kwargs.get('channel') == 'msedge':
+                    raise RuntimeError('Edge channel unavailable')
+                self.context = _FakeContext([cookie('CAUTH', 'token'), cookie('OTHER', 'ignore')])
+                return self.context
+
+        chromium = FallbackChromium()
+
+        def sync_playwright():
+            return _FakeSyncPlaywright(chromium)
+
+        with mock.patch.object(auth_manager, 'LOGIN_BROWSER_CHANNEL', 'msedge'), mock.patch.dict(
+            sys.modules, _fake_playwright_modules(sync_playwright)
+        ), mock.patch.object(
+            coursera_api, 'check_session', return_value={'authenticated': True, 'user_id': 'u-login'}
+        ):
+            auth_manager._run_login(self.data_dir, str(self.cookies_path))
+        status = auth_manager.login_status()
+        self.assertEqual(status['phase'], 'success')
+        self.assertEqual([attempt.get('channel') for attempt in chromium.attempts], ['msedge', None])
+        self.assertTrue(chromium.context.closed)
+        self.assertIn('CAUTH', self.cookies_path.read_text(encoding='utf-8'))
+        self.assertEqual(auth_manager.read_metadata(self.data_dir)['user_id'], 'u-login')
 
 
 class AuthRoutesTests(unittest.TestCase):

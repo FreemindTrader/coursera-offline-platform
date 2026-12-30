@@ -159,3 +159,13 @@ downloaded and visible. All 48 archive collections were audited through
 | Quiz-to-feedback matching depends on part order/ids and option counts | Accepted limitation | `part_id`/ordinal matching and option-position mapping; incompatible kinds or option-count mismatches downgrade to `unknown` instead of guessing. Re-run enrichment after quiz HTML structure changes. |
 | Checkbox option feedback often repeats one explanation across options | Source data behaviour | Stored per option; UI collapses identical text into one block and labels distinct option groups (real `U6cQr` Q3 produces two groups, one shared by three options). |
 | Offline scoring is not official Coursera grading | By design | UI labels scores as "Calculated offline from official Coursera feedback; this is not a new Coursera submission." |
+
+## 2026-12-30 — Desktop "Reconnect to Coursera" failed with Playwright missing (resolved)
+
+| Issue | Status | Evidence / resolution |
+| --- | --- | --- |
+| Settings showed "Stored session exists but is not valid" and "Reconnect to Coursera" returned "Could not load this content" / "Playwright is not installed: No module named 'playwright'" | Resolved | `playwright` was not declared in `src/backend/requirements.txt`, `pyproject.toml`, or any repeatable desktop manifest, and the launcher checked only `fastapi`/`uvicorn`. Added `src/backend/requirements-desktop.txt` (`-r requirements.txt` + `playwright>=1.49`), `pyproject.toml` extra `desktop`, and a launcher preflight that reports the exact interpreter and install command. Docker/CI base requirements remain Playwright-free. |
+| Failed login showed the generic "Could not load this content" error | Resolved | `LoginPage` now renders `ErrorPanel` with title "Could not sign in to Coursera" and the actionable backend message. `LoginPage.test.tsx` covers the title and Playwright/remediation text. |
+| Missing browser binaries produced only a bare Playwright launch error | Resolved | `auth_manager._launch_persistent_context()` tries the Edge channel then bundled Chromium and raises one error naming Edge or `-m playwright install chromium` with the interpreter path and first-line detail. |
+| Existing desktop installs | Recovery required | Run `& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m pip install -r src\backend\requirements-desktop.txt`, optionally `-m playwright install chromium` if Edge is absent, restart the launcher, then click "Reconnect to Coursera". See `docs/deployment/setup.md`. |
+| Interactive Coursera sign-in/MFA was not exercised | Unverified | No real credentials, cookies or stored sessions were accessed. Browser launch was verified in a clean Python 3.12 venv (headless and headful Edge). |

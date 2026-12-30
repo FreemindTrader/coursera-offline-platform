@@ -2077,3 +2077,60 @@ DGNAS production (`/volume1/docker/00-Docker/coursera-offline`):
 
 Final status: `INTEGRATION VERIFIED` (local tests + DGNAS live deployment, enrichment,
 rescan and API); remaining importer duplicate-directory gap documented above.
+
+```text
+Task: Diagnose, fix and test the Coursera Offline Platform desktop reconnect failure
+  ("Stored session exists but is not valid"; "Reconnect to Coursera" -> "Could not load
+  this content" / "Playwright is not installed: No module named 'playwright'")
+Repository: FreemindTrader/coursera-offline-platform
+Branch: t3/e95f264c (isolated T3 worktree; base f4da31a)
+Commit: uncommitted changes in the isolated worktree (no commit, push or deploy performed)
+Applicable SOP: SOP-000, SOP-002 v2.0, SOP-003 v2.0, SOP-005 v2.0, SOP-401 v2.0, SOP-402 v2.1, CB-STD-001
+Files changed: src/backend/app/services/auth_manager.py (sys import, _playwright_missing_message,
+  _launch_persistent_context with Edge then bundled-Chromium fallback and actionable launch
+  error, used by _run_login and sync_session_from_profile); src/backend/requirements-desktop.txt
+  (new: -r requirements.txt + playwright>=1.49); pyproject.toml (optional extra desktop);
+  scripts/deployment/Start-OfflineCoursera.ps1 (Playwright preflight, requirements-desktop
+  guidance); src/frontend/src/components/ui.tsx (optional ErrorPanel title); LoginPage.tsx
+  (title "Could not sign in to Coursera"); tests/backend/test_auth.py (3 new login-flow tests);
+  src/frontend/src/pages/LoginPage.test.tsx (new); docs/deployment/setup.md; README.md;
+  CONTRIBUTING.md; docs/development/platform-known-issues.md; docs/engineering/{KNOWN-ISSUES,
+  DECISIONS,TESTING,TASK-STATE}.md
+Root cause (CONFIRMED): playwright was absent from src/backend/requirements.txt, pyproject.toml
+  and every desktop install manifest; the launcher checked only fastapi/uvicorn, and the login
+  thread surfaced the missing module inside a generic ErrorPanel titled "Could not load this
+  content". Docker intentionally omits Playwright and keeps the base requirements unchanged.
+Build status: frontend `npm run build` (tsc --noEmit && vite build) exit 0; compileall exit 0;
+  git diff --check exit 0; PowerShell launcher preflight exercised in a clean venv
+Tests executed: backend `python -m unittest discover -s tests/backend -t .` ->
+  Ran 173 tests in 7.426s, OK (skipped=1); targeted `tests.backend.test_auth` ->
+  Ran 20 tests in 0.325s, OK; frontend `npm test` -> 12 files, 73 tests passed;
+  clean Python 3.12 venv: base requirements only -> launcher exit 1 with actionable message;
+  after requirements-desktop.txt -> import check OK (playwright 1.66.1); headless Edge and
+  headful Edge smoke pages launched (`SMOKE_OK`); missing-browser error path asserted
+Tests passed: all executed
+Tests failed: none
+Integration verification: PASS (clean-venv dependency install + real Edge browser launch
+  against a data: smoke page; launcher preflight). Interactive Coursera sign-in/MFA in the GUI
+  NOT TESTED - no real credentials, cookies or stored sessions were accessed.
+Regression verification: PASS - existing backend and frontend suites pass; ErrorPanel default
+  title preserved for other callers; Docker base requirements and auth flow unchanged (MFA and
+  normal login preserved; only missing-dependency errors were made actionable)
+Known limitations: real-account login/MFA not exercised; existing desktop installations need
+  one-time recovery command; fresh Microsoft Edge or bundled Chromium is required; the
+  current user's 00-Ian-AI interpreter already had Playwright 1.66.0 and Edge is installed, so
+  the defect reproduces on runtimes lacking the package, not on that interpreter.
+Knowledge updated: docs/engineering/{KNOWN-ISSUES,DECISIONS,TESTING,TASK-STATE}.md;
+  docs/deployment/setup.md; docs/development/platform-known-issues.md; README.md; CONTRIBUTING.md
+Final status: TEST VERIFIED (local + clean-venv browser launch); not committed, pushed,
+  deployed or published.
+```
+
+SOP-401 note: `RESULT` — reconnect failure root cause confirmed and fixed; desktop requirements
+manifest, launcher preflight, actionable backend/browser errors and login error title added;
+backend 173 tests OK (skipped=1), frontend 73 tests OK, clean-venv Edge launch verified.
+`REMAINING` — a real-account Coursera sign-in/MFA was not exercised (no credentials/sessions
+accessed); existing installations need the one-time pip install. `NEXT` — user runs the
+recovery command above in the 00-Ian-AI env, restarts the launcher and clicks Reconnect.
+`APPROVAL` — none for local verification; commit/push/deploy were not performed and would
+need owner authorization.

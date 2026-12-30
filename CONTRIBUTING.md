@@ -22,6 +22,8 @@ Requirements:
 - Git
 - Optional: Docker with Compose v2 for container builds
 - Optional: `playwright` for the desktop browser login and the e2e suite
+  (`python -m pip install -r src/backend/requirements-desktop.txt` installs it with the
+  backend requirements; browser provisioning uses Microsoft Edge by default)
 
 ```bash
 git clone https://github.com/FreemindTrader/coursera-offline-platform.git
@@ -30,8 +32,8 @@ cd coursera-offline-platform
 # Downloader package (also provides the dl_coursera CLI)
 python -m pip install -e ".[dev]"
 
-# Backend
-python -m pip install -r src/backend/requirements.txt
+# Backend (requirements-desktop.txt includes these plus Playwright for browser login)
+python -m pip install -r src/backend/requirements-desktop.txt
 
 # Frontend
 cd src/frontend

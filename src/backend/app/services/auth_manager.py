@@ -19,6 +19,7 @@ import datetime as dt
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 from pathlib import Path
@@ -209,12 +210,42 @@ def _is_coursera_cookie(cookie: dict) -> bool:
     return domain == 'coursera.org' or domain.endswith('.coursera.org')
 
 
+def _playwright_missing_message(exc: ImportError) -> str:
+    return (
+        'Playwright is not installed: %s. Install the desktop login dependencies into the '
+        'backend Python interpreter: "%s" -m pip install -r src/backend/requirements-desktop.txt'
+        % (exc, sys.executable)
+    )
+
+
+def _launch_persistent_context(playwright, launch_kwargs: dict):
+    """Open the login browser, falling back from the configured channel to bundled Chromium."""
+    last_error: Exception | None = None
+    if LOGIN_BROWSER_CHANNEL:
+        try:
+            return playwright.chromium.launch_persistent_context(
+                channel=LOGIN_BROWSER_CHANNEL, **launch_kwargs
+            )
+        except Exception as exc:
+            last_error = exc
+    try:
+        return playwright.chromium.launch_persistent_context(**launch_kwargs)
+    except Exception as exc:
+        last_error = exc
+    detail = str(last_error).splitlines()[0] if last_error is not None else 'unknown error'
+    raise RuntimeError(
+        "Could not launch a Coursera login browser. Install Microsoft Edge or another "
+        "supported browser, or provision Playwright's bundled Chromium with "
+        '"%s" -m playwright install chromium. Details: %s' % (sys.executable, detail)
+    ) from last_error
+
+
 def _run_login(data_dir: Path, cookies_path: str) -> None:
     """Thread body: open the browser, poll for CAUTH, save, validate."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:
-        _set_phase('failed', 'Playwright is not installed: %s' % exc)
+        _set_phase('failed', _playwright_missing_message(exc))
         return
 
     context = None
@@ -228,15 +259,7 @@ def _run_login(data_dir: Path, cookies_path: str) -> None:
                 'viewport': {'width': 980, 'height': 720},
                 'args': ['--window-size=980,720'],
             }
-            try:
-                context = (
-                    playwright.chromium.launch_persistent_context(channel=LOGIN_BROWSER_CHANNEL, **launch_kwargs)
-                    if LOGIN_BROWSER_CHANNEL
-                    else playwright.chromium.launch_persistent_context(**launch_kwargs)
-                )
-            except Exception:
-                # Chosen channel (e.g. Edge) unavailable — fall back to the bundled Chromium.
-                context = playwright.chromium.launch_persistent_context(**launch_kwargs)
+            context = _launch_persistent_context(playwright, launch_kwargs)
             page = context.pages[0] if context.pages else context.new_page()
             page.goto(LOGIN_URL, wait_until='domcontentloaded', timeout=60000)
             _set_phase('waiting')
@@ -336,14 +359,7 @@ def sync_session_from_profile(data_dir: Path, cookies_path: str) -> bool:
 
             with sync_playwright() as playwright:
                 launch_kwargs = {'user_data_dir': str(profile), 'headless': True}
-                try:
-                    context = (
-                        playwright.chromium.launch_persistent_context(channel=LOGIN_BROWSER_CHANNEL, **launch_kwargs)
-                        if LOGIN_BROWSER_CHANNEL
-                        else playwright.chromium.launch_persistent_context(**launch_kwargs)
-                    )
-                except Exception:
-                    context = playwright.chromium.launch_persistent_context(**launch_kwargs)
+                context = _launch_persistent_context(playwright, launch_kwargs)
                 try:
                     all_cookies = [cookie for cookie in context.cookies() if _is_coursera_cookie(cookie)]
                 finally:

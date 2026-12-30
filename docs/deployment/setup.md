@@ -10,10 +10,21 @@
 | `dl_coursera` checkout | this repository | Downloader invoked by the download manager |
 | Coursera archive | `C:\Coursera\Archive` | Source of the library |
 
-Python packages for the backend are listed in `src/backend/requirements.txt`:
+Desktop Python packages are listed in `src/backend/requirements-desktop.txt`, which includes
+`src/backend/requirements.txt` plus `playwright` for the interactive Coursera login window:
 
 ```powershell
-& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m pip install -r src\backend\requirements.txt
+& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m pip install -r src\backend\requirements-desktop.txt
+```
+
+Install into the exact interpreter that runs the launcher/backend (`OFFLINE_PLATFORM_PYTHON`
+when set, otherwise the `00-Ian-AI` environment). Do not install Playwright into a different
+Python or user site; the backend imports it from its own runtime. Microsoft Edge is the default
+login browser channel (`msedge`), so no browser download is needed when Edge is installed. On
+machines without Edge, also provision Playwright's bundled Chromium:
+
+```powershell
+& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m playwright install chromium
 ```
 
 ## Docker quick start
@@ -30,8 +41,9 @@ curl http://localhost:8484/api/health
 The container does not include Playwright or a desktop browser, so the interactive browser
 login window is unavailable inside Docker. In the web UI open **Settings → Advanced**, paste
 a Netscape cookies file (or the `CAUTH` cookie value) and click **Save cookies file**.
-Interactive login remains available in the desktop installation below once the optional
-`playwright` package is installed (`pip install playwright && playwright install chromium`).
+Interactive login remains available in the desktop installation below once
+`src/backend/requirements-desktop.txt` is installed into the backend interpreter (or, for a
+manual setup, `pip install playwright` plus `playwright install chromium` if Edge is absent).
 
 ## First run
 
@@ -44,7 +56,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deployment\Start-OfflineCours
 The launcher:
 
 1. chooses Python (`OFFLINE_PLATFORM_PYTHON`, then the `00-Ian-AI` conda env, then `python`
-   on `PATH`) and checks that `fastapi` and `uvicorn` import;
+   on `PATH`) and checks that `fastapi`, `uvicorn` and `playwright` import; if `playwright` is
+   missing it stops with the exact `pip install -r src\backend\requirements-desktop.txt`
+   command for that interpreter;
 2. builds the frontend with npm if `src\frontend\dist\index.html` is missing or `-Rebuild` is
    passed;
 3. serves the API and the built SPA on `http://127.0.0.1:8000`, opening the default browser
@@ -60,6 +74,25 @@ Options:
 
 There is also a convenience copy at `C:\Coursera\Start-OfflineCoursera.ps1` that forwards to
 this repository checkout.
+
+### Recovering an existing desktop installation (reconnect shows "Playwright is not installed")
+
+Existing checkouts may predate `requirements-desktop.txt`, or the launcher may have selected a
+Python that has the base backend packages but no Playwright. Stop the platform, then install the
+desktop requirements into the same interpreter (substitute `OFFLINE_PLATFORM_PYTHON` if you set
+it):
+
+```powershell
+& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m pip install -r src\backend\requirements-desktop.txt
+# Only when Microsoft Edge is not installed:
+& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m playwright install chromium
+```
+
+Restart the launcher and click **Reconnect to Coursera**. No browser profile or cookie is
+deleted; sign in and complete MFA in the window as usual. If the login fails with "Could not
+launch a Coursera login browser", install Edge or run the `playwright install chromium` command
+shown in the message. Docker installations cannot open a desktop browser; use **Settings →
+Advanced** cookie import instead.
 
 ## Development mode
 
@@ -94,6 +127,7 @@ before the backend starts:
 | `OFFLINE_PLATFORM_DB` | `data\platform.db` | Database URL override |
 | `OFFLINE_PLATFORM_NO_AUTO_IMPORT` | unset | Set to `1` to skip the startup import |
 | `OFFLINE_PLATFORM_PYTHON` | unset | Interpreter used by the launcher and Playwright |
+| `OFFLINE_PLATFORM_AUTH_BROWSER` | `msedge` | Login browser channel; empty uses Playwright's bundled Chromium (`playwright install chromium` required) |
 
 Values changed in the **Settings** page are stored in the database and take precedence over
 the defaults above, including `download_dir` (default `C:\Coursera\Archive`). The settings

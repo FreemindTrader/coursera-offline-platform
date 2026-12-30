@@ -70,9 +70,24 @@ $python = Resolve-Python
 if ($LASTEXITCODE -ne 0) {
     throw @"
 The Python interpreter at '$python' cannot import FastAPI or uvicorn.
-Install the backend requirements, then run this launcher again:
+Install the desktop requirements, then run this launcher again:
 
-  & '$python' -m pip install -r '$(Join-Path $backend 'requirements.txt')'
+  & '$python' -m pip install -r '$(Join-Path $backend 'requirements-desktop.txt')'
+
+"@
+}
+
+& $python -c "import playwright" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    throw @"
+The Python interpreter at '$python' cannot import Playwright, which the interactive Coursera login needs.
+Install the desktop requirements into this interpreter, then run this launcher again:
+
+  & '$python' -m pip install -r '$(Join-Path $backend 'requirements-desktop.txt')'
+
+Microsoft Edge is the default login browser. If Edge is not installed, also provision Playwright's bundled Chromium:
+
+  & '$python' -m playwright install chromium
 
 "@
 }

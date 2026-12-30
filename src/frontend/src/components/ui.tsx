@@ -22,11 +22,19 @@ export function Spinner({ label = 'Loading…' }: { label?: string }) {
   );
 }
 
-export function ErrorPanel({ error, retry }: { error: unknown; retry?: () => void }) {
+export function ErrorPanel({
+  error,
+  retry,
+  title = 'Could not load this content',
+}: {
+  error: unknown;
+  retry?: () => void;
+  title?: string;
+}) {
   const message = error instanceof Error ? error.message : 'Something went wrong.';
   return (
     <div className="card border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">
-      <p className="font-semibold">Could not load this content</p>
+      <p className="font-semibold">{title}</p>
       <p className="mt-1">{message}</p>
       {retry ? (
         <button className="btn-secondary mt-3" onClick={retry}>

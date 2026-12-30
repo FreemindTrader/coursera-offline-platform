@@ -131,3 +131,25 @@ Coverage added:
   importer pairs legacy duplicate numbered item directories by prefix only (see
   QUIZ-IMPLEMENTATION §8); 54 of 58 verified sidecar questions are imported (the other 4
   sit in 11 graded sidecars of those unnormalized lessons).
+
+## 2026-12-30 — Desktop Coursera reconnect / Playwright dependency
+
+Runtime: backend interpreter `%USERPROFILE%\.conda\envs\00-Ian-AI\python.exe` (Python 3.12.14)
+for backend tests; Node/npm for frontend; clean Python 3.12 venv in
+`%TEMP%\coursera-auth-verify-0zW9Cm\venv` for dependency and browser-launch checks. No real
+Coursera credentials, cookies or stored sessions were accessed.
+
+| Command | Result |
+|---|---|
+| `python -m unittest tests.backend.test_auth -v` (00-Ian-AI env) | `Ran 20 tests in 0.325s` — `OK` (includes new missing-Playwright, unavailable-browser and Edge-fallback regressions) |
+| `python -m unittest discover -s tests/backend -t .` (00-Ian-AI env) | `Ran 173 tests in 7.426s` — `OK (skipped=1)` |
+| `npm test` (from `src/frontend`) | 12 test files passed, 73 tests passed (new `LoginPage.test.tsx`: login failure title and retry) |
+| `npm run build` (from `src/frontend`) | `tsc --noEmit && vite build` exit 0; `dist/assets/index-CcTXy3Vm.js`, `dist/assets/index-BbBBowEH.css` |
+| `python -m compileall -q src/backend/app tests/backend/test_auth.py` | exit 0 |
+| Clean venv, base `requirements.txt` only + launcher preflight | `fastapi ok`, `playwright_spec None`; launcher exited 1 with message naming the venv interpreter, `pip install -r ...requirements-desktop.txt` and `playwright install chromium` |
+| Clean venv + `pip install -r src/backend/requirements-desktop.txt` | succeeded (`playwright 1.66.1`); `import playwright` passed (`LAUNCHER_PREFLIGHT_OK`) |
+| Clean-venv browser smoke using `auth_manager._launch_persistent_context`, headless Edge, empty `PLAYWRIGHT_BROWSERS_PATH` | `title=login-smoke`, `SMOKE_OK`, exit 0 |
+| Clean-venv browser smoke, headful Edge (`SMOKE_HEADLESS=0`) | `title=login-smoke`, `headless=False`, `channel=msedge`, `SMOKE_OK`, exit 0 |
+| Clean-venv missing-browser path (`OFFLINE_PLATFORM_AUTH_BROWSER=""` + empty browsers path) | `Could not launch a Coursera login browser`, interpreter path and `playwright install chromium` present, `SMOKE_ERROR_PATH_OK`, exit 0 |
+| `git diff --check` | exit 0 |
+| Interactive Coursera sign-in and MFA in the GUI | NOT TESTED — deliberately not exercised (no real credentials/cookies/sessions accessed); covered only by fakes and a `data:` smoke page |

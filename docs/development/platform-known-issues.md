@@ -47,12 +47,14 @@ These are deliberate scope boundaries or honest gaps, not hidden failures.
   the LAN too, but web browsers cannot sign device challenges yet (only the Android app
   can), so the web UI would stop working until browser pairing support exists.
 - **Interactive Coursera login needs Playwright and a desktop session.** The **Login to
-  Coursera** browser window requires the optional `playwright` package and a display
-  (`pip install playwright && playwright install chromium`); it is not installed in the
-  Docker image. In Docker, or whenever the window cannot open, paste a Netscape cookies
-  file (or a `CAUTH` cookie value) under **Settings → Advanced** and click **Save cookies
-  file**. Cookie contents are never logged or returned by the API. Session cookies expire
-  after roughly two weeks; reconnect or re-import when downloads fail with an auth error.
+  Coursera** browser window requires the `playwright` package in the backend interpreter
+  (`pip install -r src/backend/requirements-desktop.txt`) and a display. Microsoft Edge is the
+  default channel; without Edge run `playwright install chromium` in that interpreter for the
+  bundled browser. It is not installed in the Docker image. In Docker, or whenever the window
+  cannot open, paste a Netscape cookies file (or a `CAUTH` cookie value) under
+  **Settings → Advanced** and click **Save cookies file**. Cookie contents are never logged or
+  returned by the API. Session cookies expire after roughly two weeks; reconnect or re-import
+  when downloads fail with an auth error.
 - **Single-user SQLite.** Writes are serialized; a large rescan can briefly delay progress
   writes. This is fine for one workstation or a household server.
 - The app data directory (`/data/app` in Docker, `src/backend/data` locally)
@@ -67,8 +69,9 @@ These are deliberate scope boundaries or honest gaps, not hidden failures.
 
 - No Jellyfin/Plex/Emby server scan or headset playback was performed. The platform only
   consumes archives and exported artwork, so this does not affect its own behaviour.
-- Playwright depends on the installed Microsoft Edge (`msedge` channel). A machine without
-  Edge needs a different channel or a downloaded browser.
+- Playwright defaults to the installed Microsoft Edge (`msedge` channel). A machine without
+  Edge needs a different channel (`OFFLINE_PLATFORM_AUTH_BROWSER`) or the bundled browser
+  provisioned with `python -m playwright install chromium`; the login error names that command.
 - Downloads were validated structurally and through the downloader's own test suite; no live
   Coursera download was started during platform verification because cookies are
   account-bound and the archive was already complete.

@@ -1,0 +1,7 @@
+# Desktop installation requirements: backend API plus the Playwright package used by the
+# interactive Coursera login window. Install this file into the interpreter that runs the
+# backend/launcher (for example the 00-Ian-AI conda env). Microsoft Edge is the default
+# browser channel; if Edge is not installed, also run:
+#   <python> -m playwright install chromium
+-r requirements.txt
+playwright>=1.49
